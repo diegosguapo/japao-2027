@@ -183,3 +183,12 @@ dialog::backdrop{background:rgba(8,10,20,.6);backdrop-filter:blur(3px)}
 .sign a{display:flex;align-items:center;gap:7px;min-height:44px;padding:0 14px;font-size:14px;font-weight:700;color:var(--indigo)}
 .menu{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
 .menu a{display:flex;flex-direction:column;align-items:center;gap:8px;padding:16px 6px;background:var(--card);border-radius:20px;font-size:13px;font-weight:700;text-align:center}
+
+/* previsão */
+.wxnow{display:flex;align-items:center;gap:18px;margin-top:16px;padding:24px;border-radius:26px;color:#fff;background:linear-gradient(140deg,#1d5f8f,#26366b)}
+.wxnow i{font-size:62px}.wxnow strong{display:block;font:800 56px/1 var(--serif)}
+.hour{flex:none;width:62px;padding:12px 0;border-radius:18px;background:var(--card);box-shadow:var(--shadow);display:flex;flex-direction:column;align-items:center;gap:5px}
+.hour i{font-size:24px;color:var(--gold)}.hour small{color:var(--mut);font-size:12px}
+.wxday{display:grid;grid-template-columns:52px 34px 1fr auto;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.wxday:first-child{border-top:0}.wxday>i{font-size:28px;color:var(--gold)}
+.wxday small{display:block;color:var(--mut);font-size:12px}.wxday .t{text-align:right;font-size:18px}

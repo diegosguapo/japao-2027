@@ -1,5 +1,5 @@
 // app: rede primeiro (atualiza quando houver internet); fotos, mapas e bibliotecas: cache primeiro
-const V = 'japao-v2';
+const V = 'japao-v3';
 const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'data.enc.json', 'metro-tokyo.enc', 'metro-osaka.enc', 'manifest.webmanifest', 'icon.png',
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
   'https://unpkg.com/@phosphor-icons/web@2.1.1/src/regular/style.css', 'https://unpkg.com/@phosphor-icons/web@2.1.1/src/fill/style.css',
@@ -11,7 +11,7 @@ const save = (req, res) => { if (res.ok || res.type === 'opaque') { const copy =
 self.addEventListener('fetch', e => {
   const r = e.request;
   if (r.method !== 'GET') return;
-  if (/awesomeapi|er-api|open-meteo|translate\.googleapis|mymemory/.test(r.url)) return;
+  if (/awesomeapi|er-api|open-meteo|jma\.go\.jp|translate\.googleapis|mymemory/.test(r.url)) return;
   const mine = new URL(r.url).origin === location.origin;
   e.respondWith(mine
     ? fetch(r, { cache: 'no-cache' }).then(res => save(r, res)).catch(() => caches.match(r, { ignoreSearch: true }))

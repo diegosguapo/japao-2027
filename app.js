@@ -66,11 +66,11 @@ const PAGES = {
   inicio() {
     const left = Math.max(0, new Date(DATA.info.depart) - Date.now()), d = currentDay();
     const slides = ['fushimi', 'sensoji', 'tokyotower', 'dotonbori', 'kiyomizu', 'shibuyax'].map(i => P[i]?.img).filter(Boolean);
-    const tiles = [['roteiro', 'calendar-dots', 'Roteiro', 'Dia a dia', '日', '#c13526'], ['mapa', 'map-trifold', 'Mapa', `${DATA.places.length} lugares`, '地', '#2f7d52'], ['metro', 'train-simple', 'Metrô', 'Tóquio e Osaka', '駅', '#1d7fb8'], ['restaurantes', 'bowl-steam', 'Restaurantes', 'Por estilo', '食', '#c26a12'], ['compras', 'shopping-bag', 'Compras', 'Por categoria', '買', '#1f7391'], ['viagem', 'ticket', 'Viagem', 'Voos, trens e hotéis', '旅', '#5468b0'], ['tradutor', 'translate', 'Tradutor', 'Placas e textos', '訳', '#71459c'], ['frases', 'chats-circle', 'Frases', 'Fale japonês', '話', '#b0453c'], ['moeda', 'currency-jpy', 'Conversor', 'Iene → Real', '円', '#a9771b']];
+    const tiles = [['roteiro', 'calendar-dots', 'Roteiro', 'Dia a dia', '日', '#c13526'], ['mapa', 'map-trifold', 'Mapa', `${DATA.places.length} lugares`, '地', '#2f7d52'], ['metro', 'train-simple', 'Metrô', 'Tóquio e Osaka', '駅', '#1d7fb8'], ['restaurantes', 'bowl-steam', 'Restaurantes', 'Por estilo', '食', '#c26a12'], ['compras', 'shopping-bag', 'Compras', 'Por categoria', '買', '#1f7391'], ['viagem', 'ticket', 'Viagem', 'Voos, trens e hotéis', '旅', '#5468b0'], ['tradutor', 'translate', 'Tradutor', 'Placas e textos', '訳', '#71459c'], ['frases', 'chats-circle', 'Frases', 'Fale japonês', '話', '#b0453c'], ['moeda', 'currency-jpy', 'Conversor', 'Iene → Real', '円', '#a9771b'], ['clima', 'cloud-sun', 'Tempo', 'Previsão da semana', '天', '#1d7fb8']];
     return `<div class="hero">${slides.map((s, i) => `<div class="bg ${i ? '' : 'on'}" style="background-image:url('${esc(s)}')"></div>`).join('')}
         <p class="kana" lang="ja">日本の旅</p><h1>Japão<br>2027</h1>
         <div class="count">${left ? `<div><b>${Math.floor(left / 864e5)}</b><small>dias</small></div><div><b>${Math.floor(left / 36e5) % 24}</b><small>horas</small></div><div><b>${Math.floor(left / 6e4) % 60}</b><small>min</small></div>` : '<div style="padding:12px 18px"><b>Boa viagem!</b></div>'}</div></div>
-      <div class="pad lift"><div class="weather" id="weather">${weatherHtml()}</div>
+      <div class="pad lift"><a class="weather" id="weather" href="#/clima" aria-label="Ver previsão da semana">${weatherHtml()}</a>
         <div class="sec"><h2>${d.date === todayJP() ? 'Hoje' : 'Próximo dia'}</h2><a href="#/roteiro">Ver roteiro</a></div>
         <button class="dayhead" style="width:100%" data-goday="${d.date}">${dayPhoto(d) ? `<img src="${esc(dayPhoto(d))}" alt="">` : ''}<small>${dt(d.date).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })} · ${esc(WHO[d.who])}</small><h2>${esc(d.title)}</h2></button>
         <div class="sec"><h2>Explorar</h2></div>
@@ -92,6 +92,11 @@ const PAGES = {
       ${d.note ? `<p class="note">${esc(d.note)}</p>` : ''}
       <div class="row"><button class="btn main full" data-daymap>${ic('map-trifold', 1)} Ver o dia no mapa</button></div>
       ${stops(d.stops)}${d.alt ? `<div class="sec"><h2>${esc(d.alt.title)}</h2></div>${stops(d.alt.stops)}` : ''}</div>`;
+  },
+
+  clima() {
+    const c = CITIES[wxCity];
+    return `${head('Previsão do tempo', 'Atualiza sozinho ao abrir', `<div class="chips" style="margin:0 -18px -12px">${CITIES.map((x, i) => `<button data-wx="${i}" class="${i === wxCity ? 'on' : ''}">${x[0]}</button>`).join('')}</div>`)}<div class="pad" id="wx">${wxHtml()}</div>`;
   },
 
   restaurantes: () => groupPage('Restaurantes', 'Escolha pelo estilo de comida', DATA.food),
@@ -188,6 +193,54 @@ async function loadWeather() {
     const j = await (await fetch('https://api.open-meteo.com/v1/forecast?latitude=35.68,34.69&longitude=139.76,135.50&current=temperature_2m,weather_code')).json();
     weather = j.map(x => x.current); if ($('#weather')) $('#weather').innerHTML = weatherHtml();
   } catch {}
+}
+
+/* ---------- previsão: Agência Meteorológica do Japão (semana) + Open-Meteo (agora e horas) ---------- */
+const CITIES = [['Tóquio', '130000', 35.68, 139.76], ['Osaka', '270000', 34.69, 135.50], ['Kyoto', '260000', 35.01, 135.77], ['Nara', '290000', 34.68, 135.83], ['Kobe', '280000', 34.69, 135.19]];
+let wxCity = 0; const wxCache = {};
+const jmaLook = code => { const c = +code, m = Math.floor(c / 100); return m === 1 ? (c === 100 ? ['sun', 'Sol'] : ['cloud-sun', 'Sol com nuvens']) : m === 2 ? ['cloud', 'Nublado'] : m === 3 ? ['cloud-rain', 'Chuva'] : ['cloud-snow', 'Neve']; };
+const omLook = c => [sky(c), c === 0 ? 'Sol' : c < 4 ? 'Sol com nuvens' : c < 50 ? 'Neblina' : c < 70 ? 'Chuva' : c < 80 ? 'Neve' : 'Pancadas'];
+const wear = min => min <= 3 ? 'Muito frio: casaco grosso, segunda pele térmica, gorro e luvas.' : min <= 8 ? 'Frio: casaco, blusa quente e segunda pele.' : min <= 14 ? 'Fresco: casaco leve e camadas.' : 'Agradável: camiseta e um agasalho leve.';
+async function loadForecast() {
+  const i = wxCity, [, code, lat, lon] = CITIES[i];
+  if (wxCache[i] && Date.now() - wxCache[i].at < 18e5) return;
+  const get = async u => { try { const r = await fetch(u, { cache: 'no-store' }); return r.ok ? await r.json() : null; } catch { return null; } };
+  const [jma, om] = await Promise.all([
+    get(`https://www.jma.go.jp/bosai/forecast/data/forecast/${code}.json`),
+    get(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&timezone=Asia%2FTokyo&current=temperature_2m,apparent_temperature,weather_code&hourly=temperature_2m,weather_code,precipitation_probability&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=8`),
+  ]);
+  if (!jma && !om) { const old = store.get('wx' + i); wxCache[i] = old ? { ...JSON.parse(old), stale: true, at: 0 } : null; }
+  else {
+    const days = {};
+    om?.daily.time.forEach((d, k) => days[d] = { look: omLook(om.daily.weather_code[k]), max: Math.round(om.daily.temperature_2m_max[k]), min: Math.round(om.daily.temperature_2m_min[k]), pop: om.daily.precipitation_probability_max[k], src: 'om' });
+    try { // dados oficiais da JMA têm prioridade sobre o modelo
+      const put = (date, o) => { const d = days[date.slice(0, 10)] ||= {}; for (const [k, v] of Object.entries(o)) if (v !== '' && v != null) d[k] = v; };
+      const [w, t] = jma[1].timeSeries;
+      w.timeDefines.forEach((d, k) => { const a = w.areas[0]; put(d, { look: a.weatherCodes[k] && jmaLook(a.weatherCodes[k]), pop: a.pops[k], src: 'jma' }); });
+      t.timeDefines.forEach((d, k) => put(d, { min: t.areas[0].tempsMin[k], max: t.areas[0].tempsMax[k] }));
+      const s = jma[0].timeSeries[0];
+      s.timeDefines.slice(0, 2).forEach((d, k) => put(d, { look: jmaLook(s.areas[0].weatherCodes[k]), src: 'jma' }));
+    } catch {}
+    const now = new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Tokyo' }).replace(' ', 'T').slice(0, 13);
+    const start = om ? om.hourly.time.findIndex(x => x.slice(0, 13) >= now) : -1;
+    const hours = start < 0 ? [] : om.hourly.time.slice(start, start + 24).map((x, k) => ({ h: x.slice(11, 13), t: Math.round(om.hourly.temperature_2m[start + k]), i: sky(om.hourly.weather_code[start + k]), p: om.hourly.precipitation_probability[start + k] }));
+    wxCache[i] = { at: Date.now(), now: om?.current, hours, days: Object.entries(days).filter(([d]) => d >= todayJP()).sort().slice(0, 7) };
+    store.set('wx' + i, JSON.stringify(wxCache[i]));
+  }
+  if ($('#wx') && i === wxCity) $('#wx').innerHTML = wxHtml();
+}
+function wxHtml() {
+  const w = wxCache[wxCity], name = CITIES[wxCity][0];
+  if (w === null) return '<p class="note">Sem conexão e sem previsão salva. Conectem à internet.</p>';
+  if (!w) return '<p class="note">Buscando a previsão…</p>';
+  const first = w.days[0]?.[1];
+  return `${w.stale ? '<p class="note">Sem internet: esta é a última previsão salva.</p>' : ''}
+    ${w.now ? `<div class="wxnow">${ic(sky(w.now.weather_code), 1)}<div><strong>${Math.round(w.now.temperature_2m)}°</strong><span>${name} agora · sensação ${Math.round(w.now.apparent_temperature)}°</span></div></div>` : ''}
+    ${first?.min != null ? `<p class="note">${ic('coat-hanger', 1)} ${wear(+first.min)}</p>` : ''}
+    ${w.hours.length ? `<div class="sec"><h2>Próximas 24 horas</h2></div><div class="scroll">${w.hours.map(h => `<div class="hour"><small>${h.h}h</small>${ic(h.i, 1)}<b>${h.t}°</b><small>${h.p ?? 0}%</small></div>`).join('')}</div>` : ''}
+    <div class="sec"><h2>7 dias</h2></div><div class="card">${w.days.map(([d, x]) => `<div class="wxday"><span><b>${dt(d).toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '')}</b><small>${d.slice(8)}/${d.slice(5, 7)}</small></span>${ic(x.look?.[0] || 'cloud', 1)}<span class="lbl">${x.look?.[1] || '–'}<small>${ic('drop')} ${x.pop ?? '–'}%${x.src === 'jma' ? ' · JMA' : ''}</small></span><span class="t"><b>${x.max ?? '–'}°</b><small>${x.min ?? '–'}°</small></span></div>`).join('')}</div>
+    <p class="mut small">Os 7 dias marcados com JMA vêm da Agência Meteorológica do Japão; o “agora” e as horas vêm do Open-Meteo. A previsão só alcança uma semana: os dias da viagem aparecem quando estiverem a até 7 dias.</p>
+    <div class="row">${ext('https://weathernews.jp/app/', 'App Weathernews')}${ext('https://tenki.jp/', 'tenki.jp')}${ext('https://www.jma.go.jp/bosai/map.html#5/34.5/137/&elem=hrpns&contents=nowc', 'Radar de chuva (JMA)')}</div>`;
 }
 
 /* ---------- moeda ---------- */
@@ -316,7 +369,7 @@ function sheet(id) {
     </div>`);
 }
 function menu() {
-  const items = [['inicio', 'house', 'Início'], ['roteiro', 'calendar-dots', 'Roteiro'], ['mapa', 'map-trifold', 'Mapa'], ['metro', 'train-simple', 'Metrô'], ['restaurantes', 'bowl-steam', 'Restaurantes'], ['compras', 'shopping-bag', 'Compras'], ['viagem', 'ticket', 'Viagem'], ['tradutor', 'translate', 'Tradutor'], ['frases', 'chats-circle', 'Frases'], ['moeda', 'currency-jpy', 'Conversor'], ['lugares', 'magnifying-glass', 'Buscar']];
+  const items = [['inicio', 'house', 'Início'], ['roteiro', 'calendar-dots', 'Roteiro'], ['mapa', 'map-trifold', 'Mapa'], ['metro', 'train-simple', 'Metrô'], ['restaurantes', 'bowl-steam', 'Restaurantes'], ['compras', 'shopping-bag', 'Compras'], ['viagem', 'ticket', 'Viagem'], ['tradutor', 'translate', 'Tradutor'], ['frases', 'chats-circle', 'Frases'], ['moeda', 'currency-jpy', 'Conversor'], ['clima', 'cloud-sun', 'Tempo'], ['lugares', 'magnifying-glass', 'Buscar']];
   show(`<div class="body"><h2>Menu</h2><nav class="menu">${items.map(([r, i, t]) => `<a href="#/${r}" data-close><span class="ic">${ic(i, 1)}</span>${t}</a>`).join('')}</nav><div class="row"><button class="btn full" data-close>Fechar</button></div></div>`);
 }
 
@@ -334,6 +387,7 @@ function render(keepScroll) {
   if (r === 'inicio') { let i = 0; heroTimer = setInterval(() => { const s = $$('.hero .bg'); if (!s.length || matchMedia('(prefers-reduced-motion:reduce)').matches) return; s[i].classList.remove('on'); i = (i + 1) % s.length; s[i].classList.add('on'); }, 5000); }
   if (r === 'roteiro') { const on = $('.dates .on'); $('.dates').scrollLeft = on.offsetLeft - $('.dates').clientWidth / 2; }
   if (r === 'metro') renderMetro();
+  if (r === 'clima') loadForecast();
   if (r === 'moeda') { calc(); loadRate(); }
 }
 function start(data) {
@@ -358,6 +412,7 @@ document.addEventListener('click', e => {
   else if ('daymap' in d) { dayOnMap = visibleDays().find(x => x.date === date); location.hash = '#/mapa'; }
   else if (d.c) { if (d.c !== 'day') cat = d.c; dayOnMap = null; renderMap(); }
   else if (d.jump) document.getElementById(d.jump).scrollIntoView({ behavior: 'smooth' });
+  else if (d.wx !== undefined) { wxCity = +d.wx; render(); }
   else if (d.metro) { metroCity = d.metro; render(true); }
   else if (d.trip) { tripTab = d.trip; render(); }
   else if (d.ph) { phraseCat = d.ph; render(); }
