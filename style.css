@@ -192,3 +192,8 @@ dialog::backdrop{background:rgba(8,10,20,.6);backdrop-filter:blur(3px)}
 .wxday{display:grid;grid-template-columns:52px 34px 1fr auto;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
 .wxday:first-child{border-top:0}.wxday>i{font-size:28px;color:var(--gold)}
 .wxday small{display:block;color:var(--mut);font-size:12px}.wxday .t{text-align:right;font-size:18px}
+
+.fuji{display:grid;grid-template-columns:92px 1fr 112px;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line);font-size:13px}
+.fuji:first-child{border-top:0}.fuji small{display:block;color:var(--red);font-weight:700;font-size:11px}
+.fuji .bar{height:9px;border-radius:9px;background:var(--card2);overflow:hidden;font-style:normal}.fuji .bar i{display:block;height:100%;border-radius:9px}
+.fuji em{font-style:normal;text-align:right;font-weight:700}.good .bar i{background:#3fa66b}.mid .bar i{background:#d9a326}.bad .bar i{background:#c8503f}

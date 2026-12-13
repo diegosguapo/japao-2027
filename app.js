@@ -91,12 +91,11 @@ const PAGES = {
       <div class="pad"><div class="dayhead">${dayPhoto(d) ? `<img src="${esc(dayPhoto(d))}" alt="">` : ''}<small>${dt(d.date).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })} · ${esc(d.city)} · ${esc(WHO[d.who])}</small><h2>${esc(d.title)}</h2></div>
       ${d.note ? `<p class="note">${esc(d.note)}</p>` : ''}
       <div class="row"><button class="btn main full" data-daymap>${ic('map-trifold', 1)} Ver o dia no mapa</button></div>
-      ${stops(d.stops)}${d.alt ? `<div class="sec"><h2>${esc(d.alt.title)}</h2></div>${stops(d.alt.stops)}` : ''}</div>`;
+      ${stops(d.stops)}${[d.alt || []].flat().map(a => `<div class="sec"><h2>${esc(a.title)}</h2></div>${stops(a.stops)}`).join('')}</div>`;
   },
 
   clima() {
-    const c = CITIES[wxCity];
-    return `${head('Previsão do tempo', 'Atualiza sozinho ao abrir', `<div class="chips" style="margin:0 -18px -12px">${CITIES.map((x, i) => `<button data-wx="${i}" class="${i === wxCity ? 'on' : ''}">${x[0]}</button>`).join('')}</div>`)}<div class="pad" id="wx">${wxHtml()}</div>`;
+        return `${head('Previsão do tempo', 'Atualiza sozinho ao abrir', `<div class="chips" style="margin:0 -18px -12px"><button data-wx="fuji" class="${wxCity === 'fuji' ? 'on' : ''}">${ic('mountains', 1)} Fuji</button>${CITIES.map((x, i) => `<button data-wx="${i}" class="${i === wxCity ? 'on' : ''}">${x[0]}</button>`).join('')}</div>`)}<div class="pad" id="wx">${wxCity === 'fuji' ? fujiHtml() : wxHtml()}</div>`;
   },
 
   restaurantes: () => groupPage('Restaurantes', 'Escolha pelo estilo de comida', DATA.food),
@@ -182,7 +181,7 @@ function groupPage(title, sub, groups, extra = '') {
 function listHtml(term) {
   const norm = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase(), t = norm(term);
   const found = DATA.places.filter(p => norm(`${p.name} ${p.desc} ${p.city} ${p.station} ${CATS[p.cat][0]}`).includes(t));
-  return ['Tóquio', 'Osaka', 'Kyoto', 'Nara', 'Kobe'].map(c => { const l = found.filter(p => p.city === c); return l.length ? `<div class="sec"><h2>${c}</h2></div>${l.map(p => card(p, CATS[p.cat][0])).join('')}` : ''; }).join('') || '<p class="note">Nada encontrado.</p>';
+  return ['Tóquio', 'Hakone', 'Osaka', 'Kyoto', 'Nara', 'Kobe'].map(c => { const l = found.filter(p => p.city === c); return l.length ? `<div class="sec"><h2>${c}</h2></div>${l.map(p => card(p, CATS[p.cat][0])).join('')}` : ''; }).join('') || '<p class="note">Nada encontrado.</p>';
 }
 
 /* ---------- tempo ---------- */
@@ -241,6 +240,34 @@ function wxHtml() {
     <div class="sec"><h2>7 dias</h2></div><div class="card">${w.days.map(([d, x]) => `<div class="wxday"><span><b>${dt(d).toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '')}</b><small>${d.slice(8)}/${d.slice(5, 7)}</small></span>${ic(x.look?.[0] || 'cloud', 1)}<span class="lbl">${x.look?.[1] || '–'}<small>${ic('drop')} ${x.pop ?? '–'}%${x.src === 'jma' ? ' · JMA' : ''}</small></span><span class="t"><b>${x.max ?? '–'}°</b><small>${x.min ?? '–'}°</small></span></div>`).join('')}</div>
     <p class="mut small">Os 7 dias marcados com JMA vêm da Agência Meteorológica do Japão; o “agora” e as horas vêm do Open-Meteo. A previsão só alcança uma semana: os dias da viagem aparecem quando estiverem a até 7 dias.</p>
     <div class="row">${ext('https://weathernews.jp/app/', 'App Weathernews')}${ext('https://tenki.jp/', 'tenki.jp')}${ext('https://www.jma.go.jp/bosai/map.html#5/34.5/137/&elem=hrpns&contents=nowc', 'Radar de chuva (JMA)')}</div>`;
+}
+
+/* ---------- índice do Fuji: estimativa de manhã (7h–11h) a partir da previsão de nuvens ---------- */
+let fuji = null;
+async function loadFuji() {
+  if (fuji && Date.now() - fuji.at < 18e5) return;
+  try {
+    const u = 'https://api.open-meteo.com/v1/forecast?latitude=35.3606,35.2440&longitude=138.7274,139.0200&timezone=Asia%2FTokyo&forecast_days=16&hourly=cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation';
+    const [peak, hakone] = await (await fetch(u, { cache: 'no-store' })).json();
+    const days = {};
+    peak.hourly.time.forEach((t, i) => {
+      const h = +t.slice(11, 13), P1 = peak.hourly, H = hakone.hourly;
+      if (h < 7 || h > 11 || H.cloud_cover_low[i] == null || P1.cloud_cover_mid[i] == null) return;
+      // nuvem baixa em Hakone e média sobre o Fuji escondem a montanha; nuvem alta atrapalha pouco
+      const cover = 1 - (1 - H.cloud_cover_low[i] / 100) * (1 - P1.cloud_cover_mid[i] / 100) * (1 - .25 * P1.cloud_cover_high[i] / 100);
+      (days[t.slice(0, 10)] ||= []).push(H.precipitation[i] > .1 ? 0 : 100 * (1 - cover));
+    });
+    fuji = { at: Date.now(), days: Object.entries(days).filter(([d]) => d >= todayJP()).map(([d, v]) => [d, Math.round(v.reduce((a, b) => a + b, 0) / v.length)]) };
+  } catch { fuji = { at: 0, days: null }; }
+  if ($('#wx') && wxCity === 'fuji') $('#wx').innerHTML = fujiHtml();
+}
+function fujiHtml() {
+  if (!fuji) return '<p class="note">Calculando a visibilidade…</p>';
+  if (!fuji.days) return '<p class="note">Sem conexão. Tentem de novo com internet.</p>';
+  const grade = v => v >= 70 ? ['good', 'Boa chance'] : v >= 40 ? ['mid', 'Talvez'] : ['bad', 'Difícil'];
+  return `<p class="note">${ic('mountains', 1)} Chance de ver o Fuji de manhã, de Hakone. É uma estimativa pelas nuvens previstas, não uma garantia. Quanto mais longe a data, menos confiável: decidam na véspera.</p>
+    <div class="card">${fuji.days.map(([d, v]) => `<div class="fuji ${grade(v)[0]}"><span><b>${dt(d).toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '')} ${d.slice(8)}/${d.slice(5, 7)}</b>${['2027-01-18', '2027-01-20'].includes(d) ? '<small>opção do roteiro</small>' : ''}</span><i class="bar"><i style="width:${v}%"></i></i><em>${grade(v)[1]} · ${v}%</em></div>`).join('')}</div>
+    <div class="row">${ext('https://isfujivisible.com/', 'O Fuji está visível agora?')}<button class="btn" data-goday="2027-01-18">Ver plano Hakone</button></div>`;
 }
 
 /* ---------- moeda ---------- */
@@ -387,7 +414,7 @@ function render(keepScroll) {
   if (r === 'inicio') { let i = 0; heroTimer = setInterval(() => { const s = $$('.hero .bg'); if (!s.length || matchMedia('(prefers-reduced-motion:reduce)').matches) return; s[i].classList.remove('on'); i = (i + 1) % s.length; s[i].classList.add('on'); }, 5000); }
   if (r === 'roteiro') { const on = $('.dates .on'); $('.dates').scrollLeft = on.offsetLeft - $('.dates').clientWidth / 2; }
   if (r === 'metro') renderMetro();
-  if (r === 'clima') loadForecast();
+  if (r === 'clima') wxCity === 'fuji' ? loadFuji() : loadForecast();
   if (r === 'moeda') { calc(); loadRate(); }
 }
 function start(data) {
@@ -412,7 +439,7 @@ document.addEventListener('click', e => {
   else if ('daymap' in d) { dayOnMap = visibleDays().find(x => x.date === date); location.hash = '#/mapa'; }
   else if (d.c) { if (d.c !== 'day') cat = d.c; dayOnMap = null; renderMap(); }
   else if (d.jump) document.getElementById(d.jump).scrollIntoView({ behavior: 'smooth' });
-  else if (d.wx !== undefined) { wxCity = +d.wx; render(); }
+  else if (d.wx !== undefined) { wxCity = d.wx === 'fuji' ? 'fuji' : +d.wx; render(); }
   else if (d.metro) { metroCity = d.metro; render(true); }
   else if (d.trip) { tripTab = d.trip; render(); }
   else if (d.ph) { phraseCat = d.ph; render(); }
