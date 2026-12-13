@@ -1,43 +1,39 @@
-const $ = s => document.querySelector(s);
+const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
+const ic = (n, fill) => `<i class="${fill ? 'ph-fill' : 'ph'} ph-${n}" aria-hidden="true"></i>`;
 
 const CATS = {
-  all: ['Tudo', '', ''], ponto: ['Pontos turísticos', '⛩️', '#c8392b'], parque: ['Parques', '🌸', '#3d8b5a'],
-  comida: ['Restaurantes', '🍜', '#d9822b'], carne: ['Wagyu / Kobe', '🥩', '#8c2f2a'], doce: ['Moti, matcha e doces', '🍡', '#6f8f2f'],
-  brecho: ['Brechós', '👜', '#7b4fa3'], compras: ['Compras', '🛍️', '#2d7f9d'], hotel: ['Hotéis', '🏨', '#23375e'], transporte: ['Transporte', '🚄', '#566074'],
+  all: ['Tudo', 'map-pin', '#c13526', '旅'], ponto: ['Pontos turísticos', 'bank', '#c13526', '寺'], parque: ['Parques', 'tree', '#2f7d52', '園'],
+  comida: ['Restaurantes', 'bowl-food', '#c26a12', '食'], carne: ['Wagyu / Kobe', 'cow', '#8c2f2a', '肉'], doce: ['Moti e matcha', 'coffee', '#5d7f22', '茶'],
+  brecho: ['Brechós', 'handbag', '#71459c', '古'], compras: ['Compras', 'shopping-bag', '#1f7391', '買'], hotel: ['Hotéis', 'bed', '#26366b', '宿'], transporte: ['Transporte', 'train', '#4d586e', '駅'],
 };
-let WHO;
 
-let DATA, P, map, layer, meMarker;
-let who = store.get('who') || 'all', view = 'roteiro', date = null, cat = 'all';
+let DATA, P, KEY, WHO, map, layer, meMarker, metroMap, heroTimer;
+let who = store.get('who') || 'all', date = null, cat = 'all', dayOnMap = null, metroCity = 'tokyo', tripTab = 'voos', phraseCat = 'basico';
+let rate = JSON.parse(store.get('rate') || 'null'), weather = null;
 
 /* ---------- senha ---------- */
-async function load() { return (await fetch('data.enc.json', { cache: 'no-cache' })).json(); }
-async function derive(pass, box) {
+const derive = async (pass, box) => {
   const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveKey']);
   return crypto.subtle.deriveKey({ name: 'PBKDF2', salt: b64(box.salt), iterations: box.iter, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, true, ['decrypt']);
-}
-async function open_(key, box) {
-  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(box.iv) }, key, b64(box.data));
-  return JSON.parse(new TextDecoder().decode(plain));
-}
+};
+const open_ = async (key, box) => JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(box.iv) }, key, b64(box.data))));
 (async () => {
   let box;
-  try { box = await load(); } catch { $('#err').textContent = 'Sem conexão. Abra uma vez com internet.'; return; }
+  try { box = await (await fetch('data.enc.json', { cache: 'no-cache' })).json(); } catch { $('#err').textContent = 'Sem conexão. Abra uma vez com internet.'; return; }
   const saved = store.get('key');
   if (saved) try {
     const key = await crypto.subtle.importKey('raw', b64(saved), 'AES-GCM', false, ['decrypt']);
-    return start(await open_(key, box));
+    const data = await open_(key, box); KEY = key; return start(data);
   } catch {}
   $('#lockForm').onsubmit = async e => {
     e.preventDefault(); $('#err').textContent = 'Abrindo…';
     try {
-      const key = await derive($('#pass').value, box);
-      const data = await open_(key, box);
+      const key = await derive($('#pass').value, box), data = await open_(key, box);
       store.set('key', btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.exportKey('raw', key)))));
-      start(data);
+      KEY = key; start(data);
     } catch { $('#err').textContent = 'Senha incorreta.'; }
   };
 })();
@@ -48,38 +44,205 @@ const apple = p => p.approx ? `https://maps.apple.com/?q=${q(p)}` : `https://map
 const appleRoute = p => `https://maps.apple.com/?daddr=${p.approx ? q(p) : p.lat + ',' + p.lng}&dirflg=r`;
 const google = p => `https://www.google.com/maps/dir/?api=1&destination=${p.approx ? q(p) : p.lat + ',' + p.lng}&travelmode=transit`;
 const street = e => `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${e.lat},${e.lng}`;
-const link = (url, text, cls = '') => `<a class="btn ${cls}" href="${esc(url)}" target="_blank" rel="noopener">${text}</a>`;
+const ext = (url, html, cls = '') => `<a class="btn ${cls}" href="${esc(url)}" target="_blank" rel="noopener">${html}</a>`;
 
 /* ---------- peças ---------- */
-const thumb = p => `<div class="thumb" style="--c:${CATS[p.cat][2]}">${CATS[p.cat][1]}${p.img ? `<img src="${esc(p.img)}" alt="" loading="lazy" onerror="this.remove()">` : ''}</div>`;
-const card = (p, kicker = '') => `<button class="stop" data-id="${p.id}">${thumb(p)}<div>${kicker ? `<small>${esc(kicker)}</small>` : ''}<h3>${esc(p.name)}</h3><p>🚉 ${esc(p.station)}${p.exits?.[0]?.ref ? ` · saída ${esc(p.exits[0].ref)}` : ''}</p></div></button>`;
-const stops = list => list.map(([id, time, how, tip], i) => {
-  const p = P[id];
-  return `<div class="leg">🚇 ${esc(how)}<br><a href="${esc(appleRoute(p))}" target="_blank" rel="noopener">Rota ao vivo no Mapas ›</a></div>${card(p, `${i + 1} · ${time}`)}${tip ? `<p class="tip">${esc(tip)}</p>` : ''}`;
-}).join('');
+const photo = (p, cls = '') => `<div class="ph-img ${cls}" style="--c:${CATS[p.cat][2]}"><span lang="ja" aria-hidden="true">${CATS[p.cat][3]}</span>${p.img ? `<img src="${esc(p.img)}" alt="" loading="lazy" onerror="this.remove()">` : ''}</div>`;
+const card = (p, kicker = '') => `<button class="stop" data-id="${p.id}">${photo(p)}<div>${kicker ? `<small>${esc(kicker)}</small>` : ''}<h3>${esc(p.name)}</h3><p>${ic('train-simple')} ${esc(p.station)}${p.exits?.[0]?.ref ? ` · saída ${esc(p.exits[0].ref)}` : ''}</p></div></button>`;
+const poster = p => `<button class="pcard" data-id="${p.id}">${photo(p)}<div><h3>${esc(p.name)}</h3><p class="mut small">${esc(p.city)}</p></div></button>`;
+const head = (title, sub, extra = '', back = true) => `<header class="head"><div class="row1">${back ? `<button class="back" data-back aria-label="Voltar">${ic('caret-left')}</button>` : ''}<h1>${title}</h1></div>${sub ? `<p>${sub}</p>` : ''}${extra}</header>`;
+const whoSeg = () => `<div class="seg">${[['all', 'Todos'], ['d', WHO.d], ['f', WHO.f]].map(([k, t]) => `<button data-w="${k}" class="${who === k ? 'on' : ''}">${esc(t)}</button>`).join('')}</div>`;
+const groupsChips = gs => `<div class="chips">${gs.map(g => `<button data-jump="g-${g.k}">${ic(g.i)} ${g.t}</button>`).join('')}</div>`;
 
-/* ---------- roteiro ---------- */
-const visibleDays = () => DATA.days.filter(d => who === 'all' || d.who === who || d.who === 't');
+/* ---------- datas ---------- */
 const dt = s => new Date(s + 'T12:00:00');
-function renderDay() {
-  const days = visibleDays();
-  if (!days.some(d => d.date === date)) {
-    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Tokyo' });
-    date = (days.find(d => d.date >= today) || days[0]).date;
-  }
-  $('#dates').innerHTML = days.map(d => `<button data-d="${d.date}" class="${d.date === date ? 'on' : ''}"><small>${dt(d.date).toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '')}</small>${d.date.slice(8)}</button>`).join('');
-  const d = days.find(x => x.date === date);
-  $('#day').innerHTML = `<div class="dayhead"><small>${dt(d.date).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })} · ${esc(d.city)} · ${WHO[d.who]}</small><h2>${esc(d.title)}</h2></div>
-    ${d.note ? `<p class="note">${esc(d.note)}</p>` : ''}
-    <div class="row"><button class="btn main" data-daymap="1">🗺️ Ver o dia no mapa</button></div>
-    ${stops(d.stops)}
-    ${d.alt ? `<h3 class="sec">${esc(d.alt.title)}</h3>${stops(d.alt.stops)}` : ''}`;
-  const on = $('#dates .on');
-  $('#dates').scrollLeft = on.offsetLeft - $('#dates').clientWidth / 2;
+const todayJP = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Tokyo' });
+const visibleDays = () => DATA.days.filter(d => who === 'all' || d.who === who || d.who === 't');
+const currentDay = () => { const days = visibleDays(); return days.find(d => d.date >= todayJP()) || days[0]; };
+const dayPhoto = d => d.stops.map(s => P[s[0]]).find(p => p.img && !['hotel', 'transporte'].includes(p.cat))?.img || P[d.city.startsWith('Osaka') ? 'dotonbori' : 'tokyotower']?.img;
+
+/* ---------- páginas ---------- */
+const PAGES = {
+  inicio() {
+    const left = Math.max(0, new Date(DATA.info.depart) - Date.now()), d = currentDay();
+    const slides = ['fushimi', 'sensoji', 'tokyotower', 'dotonbori', 'kiyomizu', 'shibuyax'].map(i => P[i]?.img).filter(Boolean);
+    const tiles = [['roteiro', 'calendar-dots', 'Roteiro', 'Dia a dia', '日', '#c13526'], ['mapa', 'map-trifold', 'Mapa', `${DATA.places.length} lugares`, '地', '#2f7d52'], ['metro', 'train-simple', 'Metrô', 'Tóquio e Osaka', '駅', '#1d7fb8'], ['restaurantes', 'bowl-steam', 'Restaurantes', 'Por estilo', '食', '#c26a12'], ['compras', 'shopping-bag', 'Compras', 'Por categoria', '買', '#1f7391'], ['viagem', 'ticket', 'Viagem', 'Voos, trens e hotéis', '旅', '#5468b0'], ['tradutor', 'translate', 'Tradutor', 'Placas e textos', '訳', '#71459c'], ['frases', 'chats-circle', 'Frases', 'Fale japonês', '話', '#b0453c'], ['moeda', 'currency-jpy', 'Conversor', 'Iene → Real', '円', '#a9771b']];
+    return `<div class="hero">${slides.map((s, i) => `<div class="bg ${i ? '' : 'on'}" style="background-image:url('${esc(s)}')"></div>`).join('')}
+        <p class="kana" lang="ja">日本の旅</p><h1>Japão<br>2027</h1>
+        <div class="count">${left ? `<div><b>${Math.floor(left / 864e5)}</b><small>dias</small></div><div><b>${Math.floor(left / 36e5) % 24}</b><small>horas</small></div><div><b>${Math.floor(left / 6e4) % 60}</b><small>min</small></div>` : '<div style="padding:12px 18px"><b>Boa viagem!</b></div>'}</div></div>
+      <div class="pad lift"><div class="weather" id="weather">${weatherHtml()}</div>
+        <div class="sec"><h2>${d.date === todayJP() ? 'Hoje' : 'Próximo dia'}</h2><a href="#/roteiro">Ver roteiro</a></div>
+        <button class="dayhead" style="width:100%" data-goday="${d.date}">${dayPhoto(d) ? `<img src="${esc(dayPhoto(d))}" alt="">` : ''}<small>${dt(d.date).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })} · ${esc(WHO[d.who])}</small><h2>${esc(d.title)}</h2></button>
+        <div class="sec"><h2>Explorar</h2></div>
+        <div class="tiles">${tiles.map(t => `<a class="tile" href="#/${t[0]}" data-k="${t[4]}" style="--c:${t[5]}"><span class="ic">${ic(t[1], 1)}</span><span><b>${t[2]}</b><small>${t[3]}</small></span></a>`).join('')}</div>
+        <div class="sec"><h2>Moti e matcha</h2><a href="#/restaurantes">Ver tudo</a></div>
+        <div class="scroll">${['nakatanido', 'suzukien', 'tsujiri', 'matcha_ginza', 'asakusamochi'].map(i => poster(P[i])).join('')}</div>
+        <div class="sec"><h2>Imperdíveis</h2><a href="#/lugares">Todos</a></div>
+        <div class="scroll">${['sensoji', 'shibuyax', 'fushimi', 'dotonbori', 'todaiji', 'skytree', 'teamlab', 'usj'].map(i => poster(P[i])).join('')}</div>
+      </div>`;
+  },
+
+  roteiro() {
+    const days = visibleDays();
+    if (!days.some(d => d.date === date)) date = currentDay().date;
+    const d = days.find(x => x.date === date);
+    const stops = list => `<div class="line">${list.map(([id, time, how, tip], i) => `<div class="step"><div class="how">${esc(how)}<br><a href="${esc(appleRoute(P[id]))}" target="_blank" rel="noopener">${ic('navigation-arrow', 1)} Rota ao vivo no Mapas</a></div><span class="dot">${i + 1}</span>${card(P[id], time)}${tip ? `<p class="tip">${esc(tip)}</p>` : ''}</div>`).join('')}</div>`;
+    return `${head('Roteiro', '', whoSeg() + `<div class="dates">${days.map(x => `<button data-d="${x.date}" class="${x.date === date ? 'on' : ''}"><small>${dt(x.date).toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '')}</small>${x.date.slice(8)}</button>`).join('')}</div>`, false)}
+      <div class="pad"><div class="dayhead">${dayPhoto(d) ? `<img src="${esc(dayPhoto(d))}" alt="">` : ''}<small>${dt(d.date).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })} · ${esc(d.city)} · ${esc(WHO[d.who])}</small><h2>${esc(d.title)}</h2></div>
+      ${d.note ? `<p class="note">${esc(d.note)}</p>` : ''}
+      <div class="row"><button class="btn main full" data-daymap>${ic('map-trifold', 1)} Ver o dia no mapa</button></div>
+      ${stops(d.stops)}${d.alt ? `<div class="sec"><h2>${esc(d.alt.title)}</h2></div>${stops(d.alt.stops)}` : ''}</div>`;
+  },
+
+  restaurantes: () => groupPage('Restaurantes', 'Escolha pelo estilo de comida', DATA.food),
+  compras: () => groupPage('Compras', 'Farmácia, skin care, roupas e mais', DATA.shop, `<p class="note">Tax-free: o Japão mudou para o sistema de reembolso em novembro de 2026. Paga-se com imposto e o valor volta na saída do país. Levem o passaporte e confirmem as regras na loja.</p>`),
+
+  lugares() {
+    return `${head('Lugares', 'Tudo o que está no mapa', `<div style="margin-top:10px"><input id="search" type="search" placeholder="Buscar lugar, comida, bairro…" aria-label="Buscar"></div>`)}<div class="pad list" id="list">${listHtml('')}</div>`;
+  },
+
+  metro() {
+    return `${head('Metrô', 'Use dois dedos para aproximar', `<div class="seg">${[['tokyo', 'Tóquio'], ['osaka', 'Osaka']].map(([k, t]) => `<button data-metro="${k}" class="${metroCity === k ? 'on' : ''}">${t}</button>`).join('')}</div>`)}
+      <div class="pad"><div id="metro" role="img" aria-label="Mapa do metrô"></div>
+      <div class="card" style="margin-top:14px"><h3>Como se orientar</h3><ul class="steps"><li>Cada linha tem uma cor e uma letra; cada estação, um número (Asakusa = G19).</li><li>Sigam as placas amarelas 出口 para achar a saída e confiram o número antes de subir.</li><li>Encostem o Suica do iPhone na catraca na entrada e na saída.</li><li>JR, Yurikamome e Rinkai não são metrô: têm catracas próprias, mas o Suica funciona.</li></ul></div></div>`;
+  },
+
+  viagem() {
+    const tabs = [['voos', 'Voos'], ['trens', 'Shinkansen'], ['hoteis', 'Hotéis'], ['transfers', 'Transfers'], ['docs', 'Meus dados']];
+    // nos dados: from/to = código, fc/tc = cidade
+    const pass = (s, label, train) => `<article class="pass ${train ? 'train' : ''}"><div class="top"><b>${esc(s.no)}</b><span>${esc(label)}</span></div>
+      <div class="route"><div><strong>${s.from}</strong><b>${s.dep}</b><small>${s.dd} · ${esc(s.fc)}</small></div>
+      <div class="mid">${ic(train ? 'train' : 'airplane-in-flight', 1)}${s.dur || ''}</div>
+      <div><strong>${s.to}</strong><b>${s.arr}</b><small>${s.ad} · ${esc(s.tc)}</small></div></div>
+      <div class="stub"><span>Operadora<b>${esc(s.op)}</b></span>${s.seat ? `<span>Assento<b>${esc(s.seat)}</b></span>` : ''}${s.plane ? `<span>Aeronave<b>${esc(s.plane)}</b></span>` : ''}</div></article>`;
+    let body = '';
+    if (tripTab === 'voos') body = DATA.flights.map(f => `<div class="sec"><h2>${f.title} · ${esc(f.who)}</h2></div>${f.segs.map(s => pass(s, 'Econômica')).join('')}`).join('') + `<p class="note">Bagagem conforme o bilhete: 1 peça por passageiro (confirmem o da família). Confiram terminais e portões no app da American no dia.</p>`;
+    if (tripTab === 'trens') body = `<div class="sec"><h2>Trem-bala</h2></div>` + DATA.trains.map(s => pass(s, 'Família', true)).join('') + `<p class="note">Malas com a soma das três medidas acima de 160 cm precisam de reserva no Tokaido Shinkansen. Ou despachem por takkyubin.</p>`;
+    if (tripTab === 'hoteis') body = DATA.hotels.map(h => { const p = P[h.id]; return `<div class="sec"><h2>${esc(h.city)}</h2></div><article class="card"><h3>${esc(p.name)}</h3><p class="mut small">${esc(h.addr)}</p>
+      <div class="stub" style="margin:12px -16px 0;padding:14px 16px 6px"><span>Check-in<b>${h.in}</b></span><span>Check-out<b>${h.out}</b></span><span>Noites<b>${h.nights}</b></span></div>
+      <p class="small" style="margin-top:8px"><b>Quarto:</b> ${esc(h.room)}</p><ul class="steps">${h.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>
+      <div class="jpcard" lang="ja">このホテルまでお願いします<br>${esc(h.jp)}</div><p class="mut small">Mostrem ao taxista: “Para este hotel, por favor”.</p>
+      <div class="row">${ext(appleRoute(p), ic('navigation-arrow', 1) + ' Como chegar', 'main')}${h.tel ? `<a class="btn" href="tel:${h.tel}">${ic('phone', 1)} Ligar</a>` : ''}<button class="btn" data-id="${h.id}">Detalhes</button></div></article>`; }).join('');
+    if (tripTab === 'transfers') body = DATA.transfers.map(t => `<article class="card" style="margin-top:14px"><p class="mut small">${t.d} · ${esc(t.who)} · ${t.time}</p><h3>${esc(t.t)}</h3><ul class="steps">${t.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ul><div class="row">${ext(appleRoute(P[t.to]), ic('navigation-arrow', 1) + ' Rota ao vivo', 'main')}</div></article>`).join('');
+    if (tripTab === 'docs') {
+      const done = JSON.parse(store.get('todo') || '[]');
+      body = `<div class="card" style="margin-top:14px"><h3>Códigos e anotações</h3><p class="mut small">Localizador, número de reserva, seguro. Fica salvo só neste iPhone, sem ir para a internet.</p><textarea id="notes" aria-label="Meus códigos">${esc(store.get('notes') || '')}</textarea></div>
+        <div class="card"><h3>A resolver</h3>${DATA.info.todo.map((t, i) => `<label class="check"><input type="checkbox" data-todo="${i}" ${done.includes(i) ? 'checked' : ''}>${esc(t)}</label>`).join('')}</div>
+        <div class="card"><h3>Emergência</h3><div class="row"><a class="btn main" href="tel:110">${ic('siren', 1)} Polícia 110</a><a class="btn main" href="tel:119">${ic('first-aid', 1)} Ambulância 119</a></div></div>
+        <div class="card"><h3>No iPhone</h3><p class="small">No Safari: Compartilhar → “Adicionar à Tela de Início”.</p><div class="row"><button class="btn" data-logout>Sair deste aparelho</button></div></div>`;
+    }
+    return `${head('Viagem', 'Passagens, trens, hotéis e traslados', `<div class="chips" style="margin:0 -18px -12px">${tabs.map(([k, t]) => `<button data-trip="${k}" class="${tripTab === k ? 'on' : ''}">${t}</button>`).join('')}</div>`)}<div class="pad">${body}</div>`;
+  },
+
+  tradutor() {
+    return `${head('Tradutor', 'Placas, cardápios e conversas')}<div class="pad">
+      <div class="sec"><h2>Ler placas com a câmera</h2></div>
+      <div class="card"><h3>${ic('camera', 1)} Tradução ao vivo</h3><p class="small">No app <b>Traduzir</b> da Apple, aba <b>Câmera</b>, de Japonês para Português. É só apontar para a placa.</p>
+        <div class="row"><a class="btn main full" href="shortcuts://run-shortcut?name=Traduzir">${ic('translate', 1)} Abrir o Traduzir</a></div>
+        <p class="note">Configurar uma vez em cada iPhone: app <b>Atalhos</b> → + → “Abrir App” → escolher <b>Traduzir</b> → nomear o atalho exatamente <b>Traduzir</b>. No Traduzir, baixem Japonês e Português para funcionar sem internet.</p></div>
+      <div class="card"><h3>${ic('image', 1)} Traduzir uma foto</h3><p class="small">Tirem a foto aqui e segurem o dedo sobre o texto japonês; escolham “Traduzir” no menu do iPhone.</p>
+        <label class="btn full" for="shot">${ic('camera', 1)} Fotografar placa ou cardápio</label><input id="shot" class="sr" type="file" accept="image/*" capture="environment"><img id="shotImg" alt="Foto para traduzir" hidden style="width:100%;border-radius:16px;margin-top:12px"></div>
+      <div class="sec"><h2>Escrever e mostrar</h2></div>
+      <div class="card"><div class="seg" style="margin:0"><button data-dir="pt|ja" class="on">Português → Japonês</button><button data-dir="ja|pt">Japonês → Português</button></div>
+        <label for="src">Texto</label><textarea id="src" placeholder="Ex.: vocês têm este modelo em outra cor?"></textarea>
+        <div class="row"><button class="btn main full" data-translate>${ic('translate', 1)} Traduzir</button></div><div id="out" aria-live="polite"></div>
+        <p class="mut small" style="margin-top:10px">Tradução automática pela internet; o texto é enviado ao serviço de tradução. Não digitem dados pessoais. Frases curtas funcionam melhor.</p></div></div>`;
+  },
+
+  frases() {
+    const g = DATA.phrases.find(x => x.k === phraseCat);
+    return `${head('Frases em japonês', 'Toque na frase para mostrar em tela cheia', `<div class="chips" style="margin:0 -18px -12px">${DATA.phrases.map(x => `<button data-ph="${x.k}" class="${x.k === phraseCat ? 'on' : ''}">${ic(x.i)} ${x.t}</button>`).join('')}</div>`)}
+      <div class="pad" style="padding-top:14px">${g.l.map(([pt, ja, ro]) => `<div class="phrase"><button class="txt" data-big="${esc(ja)}" data-pt="${esc(pt)}"><b>${esc(pt)}</b><span class="ja" lang="ja">${esc(ja)}</span><small>${esc(ro)}</small></button><button class="say" data-say="${esc(ja)}" aria-label="Ouvir ${esc(pt)}">${ic('speaker-high', 1)}</button></div>`).join('')}</div>`;
+  },
+
+  moeda() {
+    return `${head('Conversor', '<span id="rateInfo">Buscando cotação…</span>')}<div class="pad">
+      <div class="card money" style="margin-top:14px"><div class="seg" style="margin:0 0 12px"><button data-money="jpy" class="on">Iene → Real</button><button data-money="brl">Real → Iene</button></div>
+        <label class="sr" for="amount">Valor</label><input id="amount" type="text" inputmode="decimal" placeholder="0" autocomplete="off"><p class="mut small" id="unit">ienes (¥)</p><output id="result">R$ 0,00</output>
+        <div class="row" style="justify-content:center">${[100, 500, 1000, 3000, 10000].map(v => `<button class="btn" data-quick="${v}">¥${v.toLocaleString('pt-BR')}</button>`).join('')}</div></div>
+      <div class="card"><h3>Pagando no cartão</h3><div class="switch"><span>Somar IOF e taxa do cartão</span><input id="useIof" type="checkbox" aria-label="Somar IOF" ${store.get('useIof') === '0' ? '' : 'checked'}></div>
+        <div class="switch"><span>Percentual (confira no seu cartão)</span><input id="iof" type="number" step="0.1" min="0" inputmode="decimal" value="${esc(store.get('iof') || '3.5')}" aria-label="Percentual"></div>
+        <div class="switch"><span>A etiqueta está sem imposto (税抜): somar 10%</span><input id="tax" type="checkbox" aria-label="Somar imposto japonês"></div></div>
+      <div class="card"><h3>Vale a pena comprar?</h3><label for="br">Quanto custa o mesmo item no Brasil (R$)</label><input id="br" type="text" inputmode="decimal" placeholder="Ex.: 350"><p id="verdict" class="note" hidden></p></div>
+      <div class="card"><h3>Para ter noção</h3><ul class="steps"><li>Bebida de máquina: ¥130–200</li><li>Onigiri no konbini: ¥150–250</li><li>Ramen: ¥1.000–1.500</li><li>Almoço com wagyu: ¥3.000–8.000</li></ul><p class="mut small">Faixas aproximadas.</p></div></div>`;
+  },
+};
+
+function groupPage(title, sub, groups, extra = '') {
+  return `${head(title, sub, `<div style="margin:0 -18px -12px">${groupsChips(groups)}</div>`)}<div class="pad list">${extra}
+    ${groups.map(g => `<section><div class="grp" id="g-${g.k}"><span class="ic">${ic(g.i, 1)}</span><div><h2>${g.t}</h2>${g.d ? `<p class="mut small">${g.d}</p>` : ''}</div></div>
+      ${g.ids.map(i => card(P[i], P[i].city)).join('')}
+      ${g.chains.map(([n, jp, d]) => `<div class="chain"><div><b>${esc(n)}</b><span class="mut small">${esc(d)}</span></div>${ext('https://maps.apple.com/?q=' + encodeURIComponent(jp), ic('map-pin', 1) + ' Perto')}</div>`).join('')}</section>`).join('')}</div>`;
+}
+function listHtml(term) {
+  const norm = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase(), t = norm(term);
+  const found = DATA.places.filter(p => norm(`${p.name} ${p.desc} ${p.city} ${p.station} ${CATS[p.cat][0]}`).includes(t));
+  return ['Tóquio', 'Osaka', 'Kyoto', 'Nara', 'Kobe'].map(c => { const l = found.filter(p => p.city === c); return l.length ? `<div class="sec"><h2>${c}</h2></div>${l.map(p => card(p, CATS[p.cat][0])).join('')}` : ''; }).join('') || '<p class="note">Nada encontrado.</p>';
+}
+
+/* ---------- tempo ---------- */
+const sky = c => c === 0 ? 'sun' : c < 4 ? 'cloud-sun' : c < 50 ? 'cloud-fog' : c < 70 ? 'cloud-rain' : c < 80 ? 'cloud-snow' : 'cloud-rain';
+const weatherHtml = () => ['Tóquio', 'Osaka'].map((n, i) => `<div class="card">${ic(weather ? sky(weather[i].weather_code) : 'thermometer-simple', 1)}<div><b>${weather ? Math.round(weather[i].temperature_2m) + '°' : '–'}</b><span class="mut small">${n} agora</span></div></div>`).join('');
+async function loadWeather() {
+  try {
+    const j = await (await fetch('https://api.open-meteo.com/v1/forecast?latitude=35.68,34.69&longitude=139.76,135.50&current=temperature_2m,weather_code')).json();
+    weather = j.map(x => x.current); if ($('#weather')) $('#weather').innerHTML = weatherHtml();
+  } catch {}
+}
+
+/* ---------- moeda ---------- */
+let moneyDir = 'jpy';
+async function loadRate() {
+  const sources = [
+    ['https://economia.awesomeapi.com.br/json/last/JPY-BRL', j => ({ v: +j.JPYBRL.bid, src: 'AwesomeAPI' })],
+    ['https://open.er-api.com/v6/latest/JPY', j => ({ v: j.rates.BRL, src: 'ExchangeRate-API' })],
+  ];
+  for (const [url, read] of sources) try {
+    const r = read(await (await fetch(url, { cache: 'no-store' })).json());
+    if (r.v > 0) { rate = { ...r, saved: Date.now() }; store.set('rate', JSON.stringify(rate)); break; }
+  } catch {}
+  calc();
+}
+const num = s => { s = String(s).trim().replace(/[^\d.,]/g, ''); if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.'); else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, ''); return parseFloat(s) || 0; };
+const brl = v => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+function calc() {
+  if (!$('#amount')) return;
+  if (!rate) { $('#rateInfo').textContent = 'Sem cotação. Conecte à internet.'; return; }
+  const fresh = Date.now() - rate.saved < 6e5;
+  $('#rateInfo').textContent = `¥1.000 = ${brl(rate.v * 1000)} · ${rate.src}${fresh ? '' : ' · salva em ' + new Date(rate.saved).toLocaleDateString('pt-BR')}`;
+  const fee = ($('#useIof').checked ? 1 + num($('#iof').value) / 100 : 1), tax = $('#tax').checked ? 1.1 : 1, v = num($('#amount').value);
+  const total = moneyDir === 'jpy' ? v * tax * rate.v * fee : v / (rate.v * fee * tax);
+  $('#unit').textContent = moneyDir === 'jpy' ? 'ienes (¥)' : 'reais (R$)';
+  $('#result').textContent = moneyDir === 'jpy' ? brl(total) : '¥ ' + Math.round(total).toLocaleString('pt-BR');
+  const br = num($('#br').value), verdict = $('#verdict');
+  verdict.hidden = !(br && v && moneyDir === 'jpy');
+  if (!verdict.hidden) { const diff = Math.round((1 - total / br) * 100); verdict.textContent = diff > 0 ? `Vale a pena: ${diff}% mais barato que no Brasil (economia de ${brl(br - total)}).` : `No Brasil sai igual ou mais barato (${-diff}% de diferença).`; }
+}
+
+/* ---------- tradutor e voz ---------- */
+let trDir = 'pt|ja';
+async function translate() {
+  const text = $('#src').value.trim(), [from, to] = trDir.split('|'), out = $('#out');
+  if (!text) return;
+  out.innerHTML = '<p class="note">Traduzindo…</p>';
+  let res = '';
+  try { const j = await (await fetch(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=${from}&tl=${to}&dt=t&q=${encodeURIComponent(text)}`)).json(); res = j[0].map(x => x[0]).join(''); } catch {}
+  if (!res) try { const j = await (await fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${from}|${to}`)).json(); if (j.responseStatus == 200) res = j.responseData.translatedText; } catch {}
+  const g = ext(`https://translate.google.com/?sl=${from}&tl=${to}&op=translate&text=${encodeURIComponent(text)}`, 'Abrir no Google Tradutor');
+  out.innerHTML = res ? `<div class="jpcard" lang="${to}">${esc(res)}</div><div class="row">${to === 'ja' ? `<button class="btn main" data-big="${esc(res)}" data-pt="${esc(text)}">${ic('arrows-out', 1)} Mostrar grande</button><button class="btn" data-say="${esc(res)}">${ic('speaker-high', 1)} Ouvir</button>` : ''}<button class="btn" data-copy="${esc(res)}">${ic('copy')} Copiar</button>${g}</div>`
+    : `<p class="note">Não consegui traduzir agora. Verifiquem a internet.</p><div class="row">${g}</div>`;
+}
+function say(text) {
+  if (!('speechSynthesis' in window)) return alert('Este aparelho não lê em voz alta.');
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text); u.lang = 'ja-JP'; u.rate = .85; speechSynthesis.speak(u);
+}
+function big(ja, pt) {
+  $('#big').innerHTML = `<div class="in"><p>${esc(pt)}</p><p class="ja" lang="ja">${esc(ja)}</p><button class="btn main" data-say="${esc(ja)}">${ic('speaker-high', 1)} Ouvir</button><button class="btn" data-close>Fechar</button></div>`;
+  $('#big').showModal();
 }
 
 /* ---------- mapa ---------- */
-const chips = el => el.innerHTML = Object.entries(CATS).map(([k, c]) => `<button data-c="${k}" class="${k === cat ? 'on' : ''}">${c[1]} ${c[0]}</button>`).join('');
 function ensureMap() {
   if (map) return;
   map = L.map('map', { zoomControl: false }).setView([35.67, 139.76], 12);
@@ -87,117 +250,134 @@ function ensureMap() {
   L.maplibreGL({ style: 'https://tiles.openfreemap.org/styles/liberty' }).addTo(map);
   layer = L.layerGroup().addTo(map);
   map.on('locationfound', e => { meMarker?.remove(); meMarker = L.marker(e.latlng, { icon: L.divIcon({ className: '', html: '<div class="me"></div>', iconSize: [18, 18] }) }).addTo(map); });
-  map.on('locationerror', () => alert('Não consegui acessar a localização. Libere em Ajustes > Safari > Localização.'));
+  map.on('locationerror', () => alert('Não consegui acessar a localização. Libere em Ajustes > Privacidade > Localização.'));
+  let t;
+  $('#rail').addEventListener('scroll', () => { clearTimeout(t); t = setTimeout(() => {
+    const r = $('#rail'); if (!r.children.length) return;
+    const el = [...r.children].reduce((a, b) => Math.abs(b.offsetLeft - r.scrollLeft - 16) < Math.abs(a.offsetLeft - r.scrollLeft - 16) ? b : a);
+    const p = P[el.dataset.id]; if (p) map.panTo([p.lat, p.lng]);
+  }, 180); }, { passive: true });
 }
 const marker = (p, label) => L.marker([p.lat, p.lng], {
   title: p.name,
-  icon: L.divIcon({ className: '', iconSize: [34, 34], iconAnchor: [17, 36], html: `<div class="pin ${label ? 'num-pin' : ''}" style="--c:${CATS[p.cat][2]}"><span>${label || CATS[p.cat][1]}</span></div>` }),
+  icon: L.divIcon({ className: '', iconSize: [36, 36], iconAnchor: [18, 40], html: `<div class="pin" style="--c:${CATS[p.cat][2]}">${label ? `<b>${label}</b>` : ic(CATS[p.cat][1], 1)}</div>` }),
 }).on('click', () => sheet(p.id));
-
-let dayOnMap = null;
 function renderMap() {
-  ensureMap(); chips($('#cats')); layer.clearLayers(); map.invalidateSize();
+  ensureMap(); layer.clearLayers(); map.invalidateSize();
+  $('#cats').innerHTML = (dayOnMap ? `<button class="on" data-c="day">${ic('x')} Dia ${dayOnMap.date.slice(8)}</button>` : '') + Object.entries(CATS).map(([k, c]) => `<button data-c="${k}" class="${!dayOnMap && k === cat ? 'on' : ''}">${ic(c[1], 1)} ${c[0]}</button>`).join('');
   let pts;
   if (dayOnMap) {
     pts = dayOnMap.stops.map(s => P[s[0]]);
     pts.forEach((p, i) => marker(p, i + 1).addTo(layer));
-    L.polyline(pts.map(p => [p.lat, p.lng]), { color: '#c8392b', weight: 3, dashArray: '6 8' }).addTo(layer);
-    $('#cats').insertAdjacentHTML('afterbegin', `<button class="on" data-c="day">✕ Dia ${dayOnMap.date.slice(8)}</button>`);
-    $('#cats').querySelectorAll('[data-c]:not([data-c=day])').forEach(b => b.classList.remove('on'));
+    L.polyline(pts.map(p => [p.lat, p.lng]), { color: '#c13526', weight: 3, dashArray: '6 8' }).addTo(layer);
   } else {
-    pts = Object.values(P).filter(p => cat === 'all' || p.cat === cat);
+    pts = DATA.places.filter(p => cat === 'all' || p.cat === cat);
     pts.forEach(p => marker(p).addTo(layer));
-    if (cat === 'all') pts = pts.filter(p => p.city === 'Tóquio' && p.cat !== 'transporte' && p.id !== 'disneysea');
   }
-  if (pts.length) map.fitBounds(pts.map(p => [p.lat, p.lng]), { padding: [40, 40], maxZoom: 16 });
+  $('#rail').innerHTML = pts.map((p, i) => card(p, dayOnMap ? `${i + 1} · ${CATS[p.cat][0]}` : `${CATS[p.cat][0]} · ${p.city}`)).join('');
+  $('#rail').scrollLeft = 0;
+  const fit = !dayOnMap && cat === 'all' ? pts.filter(p => p.city === 'Tóquio' && p.cat !== 'transporte' && p.id !== 'disneysea') : pts;
+  if (fit.length) map.fitBounds(fit.map(p => [p.lat, p.lng]), { paddingTopLeft: [40, 90], paddingBottomRight: [40, 200], maxZoom: 16, animate: false });
 }
 
-/* ---------- lugares ---------- */
-function renderList() {
-  chips($('#cats2'));
-  const norm = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-  const t = norm($('#search').value);
-  const found = Object.values(P).filter(p => (cat === 'all' || p.cat === cat) && norm(`${p.name} ${p.desc} ${p.city} ${p.station} ${CATS[p.cat][0]}`).includes(t));
-  $('#list').innerHTML = ['Tóquio', 'Osaka', 'Kyoto', 'Nara', 'Kobe'].map(c => {
-    const l = found.filter(p => p.city === c);
-    return l.length ? `<h3 class="sec">${c}</h3>${l.map(p => card(p, CATS[p.cat][0])).join('')}` : '';
-  }).join('') || '<p class="note">Nada encontrado.</p>';
+/* ---------- metrô ---------- */
+const metroCache = {};
+async function renderMetro() {
+  const city = metroCity, el = $('#metro');
+  try {
+    if (!metroCache[city]) {
+      const buf = await (await fetch(`metro-${city}.enc`)).arrayBuffer();
+      const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(0, 12) }, KEY, buf.slice(12));
+      const url = URL.createObjectURL(new Blob([plain], { type: 'image/jpeg' })), img = new Image();
+      img.src = url; await img.decode(); metroCache[city] = { url, w: img.width, h: img.height };
+    }
+  } catch { el.innerHTML = '<p class="note">Não foi possível abrir o mapa. Conectem à internet e tentem de novo.</p>'; return; }
+  if (!el.isConnected || metroMap) return;
+  const { url, w, h } = metroCache[city], bounds = [[0, 0], [h, w]];
+  metroMap = L.map(el, { crs: L.CRS.Simple, minZoom: -5, maxZoom: 1, zoomSnap: 0, attributionControl: false });
+  L.imageOverlay(url, bounds).addTo(metroMap);
+  metroMap.fitBounds(bounds); metroMap.setMaxBounds([[-h * .2, -w * .2], [h * 1.2, w * 1.2]]);
+  metroMap.setView([h / 2, w / 2], metroMap.getZoom() + .9, { animate: false });
 }
 
-/* ---------- viagem ---------- */
-function renderInfo() {
-  const I = DATA.info, done = JSON.parse(store.get('todo') || '[]');
-  $('#v-info').innerHTML = `
-    <h3 class="sec">Hotéis</h3>
-    ${I.hotels.map(h => `<div class="box"><h3>${esc(P[h.id].name)}</h3><p><b>${esc(h.when)}</b></p><p>${esc(h.note)}</p>
-      <div class="jpcard" lang="ja">このホテルまでお願いします<br>${esc(h.jp)}</div>
-      <p style="font-size:12px;color:var(--mut)">Mostre ao taxista: “Para este hotel, por favor”.</p>
-      <div class="row">${link(appleRoute(P[h.id]), 'Rota no Mapas', 'main')}<button class="btn" data-id="${h.id}">Detalhes</button></div></div>`).join('')}
-    <h3 class="sec">Voos</h3>
-    ${I.flights.map(f => `<div class="box"><h3>${esc(f.who)}</h3><table>${f.legs.map(l => `<tr><td><b>${esc(l[0])}</b></td><td>${esc(l[2])}</td><td>${esc(l[1])}<br>${esc(l[3])}</td></tr>`).join('')}</table></div>`).join('')}
-    <h3 class="sec">Shinkansen</h3>
-    <div class="box"><table>${I.trains.map(t => `<tr><td><b>${esc(t[0])}</b></td><td>${esc(t[1])}</td><td>${esc(t[2])}</td></tr>`).join('')}</table></div>
-    <h3 class="sec">A resolver</h3>
-    <div class="box">${I.todo.map((t, i) => `<label class="check"><input type="checkbox" data-todo="${i}" ${done.includes(i) ? 'checked' : ''}>${esc(t)}</label>`).join('')}</div>
-    <h3 class="sec">Emergência</h3>
-    <div class="box"><div class="row">${link('tel:110', '👮 Polícia 110')}${link('tel:119', '🚑 Ambulância 119')}</div></div>
-    <h3 class="sec">No iPhone</h3>
-    <div class="box"><p>No Safari: botão Compartilhar → “Adicionar à Tela de Início”. Abra o app uma vez com Wi-Fi para o roteiro funcionar sem internet.</p>
-    <div class="row"><button class="btn" id="logout">Sair deste aparelho</button></div></div>`;
-}
-
-/* ---------- ficha do lugar ---------- */
+/* ---------- ficha e menu ---------- */
+function show(html) { const s = $('#sheet'); s.innerHTML = html; if (!s.open) s.showModal(); s.scrollTop = 0; }
 function sheet(id) {
   const p = P[id];
-  const when = DATA.days.filter(d => d.stops.some(s => s[0] === id)).map(d => `${d.date.slice(8)}/01`);
-  $('#sheet').innerHTML = `<button class="close" aria-label="Fechar">✕</button>
-    <div class="hero" style="--c:${CATS[p.cat][2]}">${CATS[p.cat][1]}${p.img ? `<img src="${esc(p.img)}" alt="${esc(p.name)}" onerror="this.remove()">` : ''}</div>
-    <div class="body"><h2>${esc(p.name)}</h2>
-      <p style="color:var(--mut);font-size:13px">${CATS[p.cat][0]} · ${esc(p.city)}${when.length ? ' · dias ' + when.join(', ') : ''}</p>
-      <p style="margin-top:8px">${esc(p.desc)}</p>
-      ${p.approx ? '<p class="note">Posição aproximada no mapa. Os botões abaixo buscam pelo nome: confira o endereço antes de ir.</p>' : ''}
-      ${p.best ? `<p class="note">⭐ ${esc(p.best)}</p>` : ''}
-      <p style="margin-top:12px">🚉 <b>${esc(p.station)}</b><br><span style="color:var(--mut)">${esc(p.line)}</span></p>
-      ${(p.exits || []).filter(e => e.ref || e.name).map((e, i) => `<div class="sign"><div><strong>${esc(e.ref || '出口')}</strong><span><b>出口 ${i ? 'Outra saída' : 'Saída mais próxima'}</b>${esc(e.name)} · ~${e.m} m em linha reta</span></div><a href="${esc(street(e))}" target="_blank" rel="noopener">📷 Ver a saída no Street View ›</a></div>`).join('')}
-      <div class="row">${link(apple(p), ' Abrir no Mapas', 'main')}${link(appleRoute(p), '🚇 Como chegar')}${link(google(p), 'Google Maps')}${link('https://www.google.com/search?tbm=isch&q=' + q(p), 'Mais fotos')}</div>
-    </div>`;
-  if (!$('#sheet').open) $('#sheet').showModal();
-  $('#sheet').scrollTop = 0;
+  const visits = DATA.days.flatMap(d => d.stops.filter(s => s[0] === id).map(s => ({ d, time: s[1], how: s[2], tip: s[3] })));
+  show(`<button class="round close" data-close aria-label="Fechar">${ic('x')}</button>${photo(p, 'sheet-img')}
+    <div class="body"><p class="mut small">${ic(CATS[p.cat][1], 1)} ${CATS[p.cat][0]} · ${esc(p.city)}</p><h2>${esc(p.name)}</h2><p style="margin-top:8px">${esc(p.desc)}</p>
+      <div class="row">${ext(appleRoute(p), ic('navigation-arrow', 1) + ' Como chegar', 'main')}${ext(apple(p), ic('map-pin', 1) + ' Apple Maps')}${ext(google(p), 'Google Maps')}${ext('https://www.google.com/search?tbm=isch&q=' + q(p), ic('images') + ' Fotos')}</div>
+      ${p.approx ? '<p class="note">Posição aproximada no mapa. Os botões buscam pelo nome: confiram o endereço antes de ir.</p>' : ''}
+      ${p.best ? `<p class="note">${esc(p.best)}</p>` : ''}
+      <div class="sec"><h2>Metrô e trem</h2></div><p><b>${esc(p.station)}</b><br><span class="mut">${esc(p.line)}</span></p>
+      ${(p.exits || []).filter(e => e.ref || e.name).map((e, i) => `<div class="sign"><div><strong>${esc(e.ref || '出口')}</strong><span><b>出口 ${i ? 'Outra saída' : 'Saída mais próxima'}</b>${esc(e.name)} · ~${e.m} m em linha reta</span></div><a href="${esc(street(e))}" target="_blank" rel="noopener">${ic('camera', 1)} Ver a saída no Street View</a></div>`).join('')}
+      ${visits.length ? `<div class="sec"><h2>No roteiro</h2></div>${visits.map(v => `<div class="card"><b>${dt(v.d.date).toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'short' })} · ${esc(v.time)}</b><p class="small">${esc(v.how)}</p>${v.tip ? `<p class="tip" style="margin-top:8px">${esc(v.tip)}</p>` : ''}</div>`).join('')}` : ''}
+    </div>`);
+}
+function menu() {
+  const items = [['inicio', 'house', 'Início'], ['roteiro', 'calendar-dots', 'Roteiro'], ['mapa', 'map-trifold', 'Mapa'], ['metro', 'train-simple', 'Metrô'], ['restaurantes', 'bowl-steam', 'Restaurantes'], ['compras', 'shopping-bag', 'Compras'], ['viagem', 'ticket', 'Viagem'], ['tradutor', 'translate', 'Tradutor'], ['frases', 'chats-circle', 'Frases'], ['moeda', 'currency-jpy', 'Conversor'], ['lugares', 'magnifying-glass', 'Buscar']];
+  show(`<div class="body"><h2>Menu</h2><nav class="menu">${items.map(([r, i, t]) => `<a href="#/${r}" data-close><span class="ic">${ic(i, 1)}</span>${t}</a>`).join('')}</nav><div class="row"><button class="btn full" data-close>Fechar</button></div></div>`);
 }
 
 /* ---------- navegação ---------- */
-function render() {
-  document.querySelectorAll('.view').forEach(v => v.hidden = v.id !== 'v-' + view);
-  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.v === view));
-  document.querySelectorAll('#who button').forEach(b => b.classList.toggle('on', b.dataset.w === who));
-  ({ roteiro: renderDay, mapa: renderMap, lugares: renderList, info: renderInfo })[view]();
+const route = () => { const r = location.hash.slice(2); return r === 'mapa' || PAGES[r] ? r : 'inicio'; };
+function render(keepScroll) {
+  const r = route(), y = scrollY;
+  clearInterval(heroTimer); metroMap?.remove(); metroMap = null;
+  $('#page').hidden = r === 'mapa'; $('#mapwrap').hidden = r !== 'mapa';
+  $$('#tabs a').forEach(a => { const on = a.hash === '#/' + r; a.classList.toggle('on', on); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
+  $('#menuBtn').classList.toggle('on', !['inicio', 'roteiro', 'mapa', 'metro'].includes(r));
+  if (r === 'mapa') { $('#page').innerHTML = ''; return renderMap(); }
+  $('#page').innerHTML = `<div class="${keepScroll ? '' : 'in'}">${PAGES[r]()}</div>`;
+  scrollTo(0, keepScroll ? y : 0);
+  if (r === 'inicio') { let i = 0; heroTimer = setInterval(() => { const s = $$('.hero .bg'); if (!s.length || matchMedia('(prefers-reduced-motion:reduce)').matches) return; s[i].classList.remove('on'); i = (i + 1) % s.length; s[i].classList.add('on'); }, 5000); }
+  if (r === 'roteiro') { const on = $('.dates .on'); $('.dates').scrollLeft = on.offsetLeft - $('.dates').clientWidth / 2; }
+  if (r === 'metro') renderMetro();
+  if (r === 'moeda') { calc(); loadRate(); }
 }
 function start(data) {
-  DATA = data; P = Object.fromEntries(data.places.map(p => [p.id, p]));
-  WHO = data.info.who;
-  for (const k of ['d', 'f']) document.querySelector(`#who [data-w=${k}]`).textContent = WHO[k];
+  DATA = data; P = Object.fromEntries(data.places.map(p => [p.id, p])); WHO = data.info.who;
   $('#lock').hidden = true; $('#app').hidden = false;
-  const days = Math.ceil((new Date(data.info.depart) - Date.now()) / 864e5);
-  $('#count').textContent = days > 0 ? `faltam ${days} dias` : 'boa viagem! 🎌';
-  render();
+  addEventListener('hashchange', () => { $('#sheet').close(); if (route() !== 'mapa') dayOnMap = null; render(); });
+  render(); loadWeather(); loadRate();
 }
+
 document.addEventListener('click', e => {
-  const t = e.target.closest('button'); if (e.target === $('#sheet')) return $('#sheet').close();
-  if (!t) return;
+  if (e.target === $('#sheet')) return $('#sheet').close();
+  const t = e.target.closest('button, a'); if (!t || !DATA) return;
   const d = t.dataset;
-  if (t.classList.contains('close')) $('#sheet').close();
-  else if (d.v) { view = d.v; dayOnMap = null; render(); scrollTo(0, 0); }
-  else if (d.w) { who = d.w; store.set('who', who); date = null; dayOnMap = null; render(); }
-  else if (d.d) { date = d.d; renderDay(); }
-  else if (d.daymap) { dayOnMap = DATA.days.find(x => x.date === date && (who === 'all' || x.who === who || x.who === 't')); view = 'mapa'; render(); scrollTo(0, 0); }
-  else if (d.c) { dayOnMap = null; if (d.c !== 'day') cat = d.c; view === 'mapa' ? renderMap() : renderList(); }
-  else if (d.id) sheet(d.id);
+  if ('close' in d) t.closest('dialog')?.close();
+  else if (t.id === 'menuBtn') menu();
   else if (t.id === 'locate') map.locate({ setView: true, maxZoom: 16, enableHighAccuracy: true });
-  else if (t.id === 'logout') { try { localStorage.removeItem('key'); } catch {} location.reload(); }
+  else if ('back' in d) history.length > 1 ? history.back() : location.hash = '#/inicio';
+  else if (d.id) sheet(d.id);
+  else if (d.w) { who = d.w; store.set('who', who); date = null; render(); }
+  else if (d.d) { date = d.d; render(true); }
+  else if (d.goday) { date = d.goday; location.hash = '#/roteiro'; }
+  else if ('daymap' in d) { dayOnMap = visibleDays().find(x => x.date === date); location.hash = '#/mapa'; }
+  else if (d.c) { if (d.c !== 'day') cat = d.c; dayOnMap = null; renderMap(); }
+  else if (d.jump) document.getElementById(d.jump).scrollIntoView({ behavior: 'smooth' });
+  else if (d.metro) { metroCity = d.metro; render(true); }
+  else if (d.trip) { tripTab = d.trip; render(); }
+  else if (d.ph) { phraseCat = d.ph; render(); }
+  else if (d.say) say(d.say);
+  else if (d.big) big(d.big, d.pt);
+  else if (d.copy) navigator.clipboard?.writeText(d.copy).then(() => t.textContent = 'Copiado');
+  else if ('translate' in d) translate();
+  else if (d.dir) { trDir = d.dir; $$('[data-dir]').forEach(b => b.classList.toggle('on', b === t)); $('#out').innerHTML = ''; $('#src').placeholder = d.dir === 'pt|ja' ? 'Ex.: vocês têm este modelo em outra cor?' : 'Colem aqui o texto em japonês'; }
+  else if (d.money) { moneyDir = d.money; $$('[data-money]').forEach(b => b.classList.toggle('on', b === t)); $('#amount').value = ''; calc(); }
+  else if (d.quick) { moneyDir = 'jpy'; $$('[data-money]').forEach(b => b.classList.toggle('on', b.dataset.money === 'jpy')); $('#amount').value = d.quick; calc(); }
+  else if ('logout' in d) { try { localStorage.removeItem('key'); } catch {} location.reload(); }
 });
-$('#search').addEventListener('input', renderList);
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t.id === 'search') $('#list').innerHTML = listHtml(t.value);
+  else if (t.id === 'notes') store.set('notes', t.value);
+  else if (['amount', 'iof', 'br', 'tax', 'useIof'].includes(t.id)) { if (t.id === 'iof') store.set('iof', t.value); if (t.id === 'useIof') store.set('useIof', t.checked ? '1' : '0'); calc(); }
+});
 document.addEventListener('change', e => {
-  if (e.target.dataset.todo === undefined) return;
-  store.set('todo', JSON.stringify([...document.querySelectorAll('[data-todo]:checked')].map(c => +c.dataset.todo)));
+  if (e.target.id === 'shot' && e.target.files[0]) { const i = $('#shotImg'); i.src = URL.createObjectURL(e.target.files[0]); i.hidden = false; }
+  if (e.target.dataset.todo !== undefined) store.set('todo', JSON.stringify($$('[data-todo]:checked').map(c => +c.dataset.todo)));
 });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');

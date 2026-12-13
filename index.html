@@ -6,23 +6,27 @@
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Japão 2027">
-<meta name="theme-color" content="#23375e">
+<meta name="theme-color" content="#141a2e">
 <title>Japão 2027</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@600;800&display=swap">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/regular/style.css">
+<link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/fill/style.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@600;800&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <section id="lock">
   <form id="lockForm">
     <div class="sun"></div>
-    <p class="jp">日本の旅</p>
+    <p class="kana" lang="ja">日本の旅</p>
     <h1>Japão 2027</h1>
     <p>Roteiro da família</p>
+    <label for="pass" class="sr">Senha da família</label>
     <input id="pass" type="password" placeholder="Senha da família" autocomplete="current-password" required>
     <button>Entrar</button>
     <p id="err" role="alert"></p>
@@ -30,25 +34,22 @@
 </section>
 
 <div id="app" hidden>
-  <header>
-    <div class="top"><h1>Japão <span>2027</span></h1><small id="count"></small></div>
-    <div class="who" id="who">
-      <button data-w="all">Todos</button><button data-w="d"></button><button data-w="f"></button>
-    </div>
-  </header>
-  <main>
-    <section id="v-roteiro" class="view"><nav id="dates" class="chips"></nav><div id="day"></div></section>
-    <section id="v-mapa" class="view" hidden><nav id="cats" class="chips"></nav><div id="map"></div><button id="locate" aria-label="Minha localização">◎</button></section>
-    <section id="v-lugares" class="view" hidden><input id="search" type="search" placeholder="Buscar lugar, comida, brechó…"><nav id="cats2" class="chips"></nav><div id="list"></div></section>
-    <section id="v-info" class="view" hidden></section>
-  </main>
-  <nav id="tabs">
-    <button data-v="roteiro"><b>📅</b>Roteiro</button>
-    <button data-v="mapa"><b>🗺️</b>Mapa</button>
-    <button data-v="lugares"><b>⭐</b>Lugares</button>
-    <button data-v="info"><b>✈️</b>Viagem</button>
+  <main id="page" tabindex="-1"></main>
+  <div id="mapwrap" hidden>
+    <div id="map"></div>
+    <div class="maptop"><div id="cats" class="chips"></div></div>
+    <button id="locate" class="round" aria-label="Minha localização"><i class="ph ph-crosshair"></i></button>
+    <div id="rail"></div>
+  </div>
+  <nav id="tabs" aria-label="Menu principal">
+    <a href="#/inicio"><i class="ph ph-house"></i><span>Início</span></a>
+    <a href="#/roteiro"><i class="ph ph-calendar-dots"></i><span>Roteiro</span></a>
+    <a href="#/mapa"><i class="ph ph-map-trifold"></i><span>Mapa</span></a>
+    <a href="#/metro"><i class="ph ph-train-simple"></i><span>Metrô</span></a>
+    <button id="menuBtn"><i class="ph ph-squares-four"></i><span>Menu</span></button>
   </nav>
   <dialog id="sheet"></dialog>
+  <dialog id="big" aria-label="Frase em japonês"></dialog>
 </div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
