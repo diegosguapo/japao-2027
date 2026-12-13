@@ -131,7 +131,7 @@ const PAGES = {
     if (tripTab === 'docs') {
       const done = JSON.parse(store.get('todo') || '[]');
       body = `<div class="card" style="margin-top:14px"><h3>Códigos e anotações</h3><p class="mut small">Localizador, número de reserva, seguro. Fica salvo só neste iPhone, sem ir para a internet.</p><textarea id="notes" aria-label="Meus códigos">${esc(store.get('notes') || '')}</textarea></div>
-        <div class="card"><h3>A resolver</h3>${DATA.info.todo.map((t, i) => `<label class="check"><input type="checkbox" data-todo="${i}" ${done.includes(i) ? 'checked' : ''}>${esc(t)}</label>`).join('')}</div>
+        <div class="card"><h3>A resolver</h3>${DATA.info.todo.map((t, i) => `<label class="check"><input type="checkbox" data-todo="${i}" ${done.includes(t) ? 'checked' : ''}>${esc(t)}</label>`).join('')}</div>
         <div class="card"><h3>Emergência</h3><div class="row"><a class="btn main" href="tel:110">${ic('siren', 1)} Polícia 110</a><a class="btn main" href="tel:119">${ic('first-aid', 1)} Ambulância 119</a></div></div>
         <div class="card"><h3>No iPhone</h3><p class="small">No Safari: Compartilhar → “Adicionar à Tela de Início”.</p><div class="row"><button class="btn" data-logout>Sair deste aparelho</button></div></div>`;
     }
@@ -460,6 +460,6 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => {
   if (e.target.id === 'shot' && e.target.files[0]) { const i = $('#shotImg'); i.src = URL.createObjectURL(e.target.files[0]); i.hidden = false; }
-  if (e.target.dataset.todo !== undefined) store.set('todo', JSON.stringify($$('[data-todo]:checked').map(c => +c.dataset.todo)));
+  if (e.target.dataset.todo !== undefined) store.set('todo', JSON.stringify($$('[data-todo]:checked').map(c => c.parentElement.textContent)));
 });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
