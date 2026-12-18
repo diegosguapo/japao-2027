@@ -11,7 +11,7 @@ const CATS = {
 };
 
 let DATA, P, KEY, WHO, map, layer, meMarker, metroMap, heroTimer;
-let who = store.get('who') || 'all', date = null, cat = 'all', dayOnMap = null, metroCity = 'tokyo', tripTab = 'voos', phraseCat = 'basico';
+let who = store.get('who') || 'all', date = null, cat = 'all', dayOnMap = null, metroCity = 'tokyo', metroTab = 'rota', rFrom = null, rTo = null, tripTab = 'voos', phraseCat = 'basico';
 let rate = JSON.parse(store.get('rate') || 'null'), weather = null;
 
 /* ---------- senha ---------- */
@@ -106,9 +106,11 @@ const PAGES = {
   },
 
   metro() {
-    return `${head('Metrô', 'Use dois dedos para aproximar', `<div class="seg">${[['tokyo', 'Tóquio'], ['osaka', 'Osaka']].map(([k, t]) => `<button data-metro="${k}" class="${metroCity === k ? 'on' : ''}">${t}</button>`).join('')}</div>`)}
-      <div class="pad"><div id="metro" role="img" aria-label="Mapa do metrô"></div>
-      <div class="card" style="margin-top:14px"><h3>Como se orientar</h3><ul class="steps"><li>Cada linha tem uma cor e uma letra; cada estação, um número (Asakusa = G19).</li><li>Sigam as placas amarelas 出口 para achar a saída e confiram o número antes de subir.</li><li>Encostem o Suica do iPhone na catraca na entrada e na saída.</li><li>JR, Yurikamome e Rinkai não são metrô: têm catracas próprias, mas o Suica funciona.</li></ul></div></div>`;
+    const tabs = `<div class="seg">${[['rota', 'Planejar trajeto'], ['mapa', 'Mapa das linhas']].map(([k, t]) => `<button data-mtab="${k}" class="${metroTab === k ? 'on' : ''}">${t}</button>`).join('')}</div>`;
+    if (metroTab === 'rota') return `${head('Metrô e trem', 'Digitem de onde saem e para onde vão', tabs)}<div class="pad">${routeUi()}${metroTips()}</div>`;
+    return `${head('Metrô e trem', 'Use dois dedos para aproximar', tabs)}
+      <div class="pad"><div class="seg" style="margin:0 0 12px">${[['tokyo', 'Tóquio'], ['osaka', 'Osaka']].map(([k, t]) => `<button data-metro="${k}" class="${metroCity === k ? 'on' : ''}">${t}</button>`).join('')}</div><div id="metro" role="img" aria-label="Mapa do metrô"></div>
+      ${metroTips()}</div>`;
   },
 
   viagem() {
@@ -360,9 +362,90 @@ function renderMap() {
   if (fit.length) map.fitBounds(fit.map(p => [p.lat, p.lng]), { paddingTopLeft: [40, 90], paddingBottomRight: [40, 200], maxZoom: 16, animate: false });
 }
 
+
+/* ---------- planejador de trajeto ---------- */
+const metroTips = () => `<div class="card" style="margin-top:14px"><h3>Como se orientar</h3><ul class="steps"><li>Cada linha tem uma cor e uma letra; cada estação, um número (Asakusa = G19).</li><li>Sigam as placas amarelas 出口 para achar a saída e confiram o número antes de subir.</li><li>Encostem o Suica do iPhone na catraca na entrada e na saída.</li><li>JR, Yurikamome e Rinkai não são metrô: têm catracas próprias, mas o Suica funciona.</li></ul></div>`;
+let RT = null, rLoading = null, rSug = { from: [], to: [] };
+const loadRouter = () => RT ? Promise.resolve(RT) : (rLoading ||= fetch('metro-graph.json').then(r => r.json()).then(g => (RT = buildRouter(g))));
+const stName = s => s.en || s.ja, lineTxt = l => RT.LN[l].name;
+const lum = hex => { const n = parseInt(hex.slice(1), 16), c = [n >> 16, (n >> 8) & 255, n & 255].map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]; };
+const badge = l => { const L = RT.LN[l], fg = lum(L.color) > .35 ? '#1a1a1a' : '#fff'; return '<span class="rt-badge" style="background:' + L.color + ';color:' + fg + '">' + (L.code.length > 4 ? ic('train-simple', 1) : esc(L.code)) + '</span>'; };
+const walkTxt = km => km < .1 ? 'ao lado' : km < 1 ? '~' + Math.round(km * 1000 / 10) * 10 + ' m a pé' : '~' + km.toFixed(1).replace('.', ',') + ' km a pé';
+const pickStation = (kind, item) => { if (kind === 'from') rFrom = item; else rTo = item; };
+function suggest(q) {
+  if (!RT) return [];
+  const out = RT.search(q, 5).map(s => ({ sid: s.id, label: stName(s), sub: s.ja + ' · ' + [...new Set(RT.linesAt(s.id).map(l => l.name))].slice(0, 3).join(', ') }));
+  const nq = norm(q);
+  if (nq.length >= 2) for (const p of DATA.places) {
+    if (out.length >= 9) break;
+    if (!norm(p.name).includes(nq)) continue;
+    const n = RT.nearest(p.lat, p.lng); if (!n) continue;
+    out.push({ sid: n.s.id, label: p.name, place: p, km: n.km, sub: 'Lugar · estação ' + stName(n.s) + ', ' + walkTxt(n.km) });
+  }
+  return out;
+}
+const norm = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+function showSug(kind, q) {
+  const box = $('#sug' + (kind === 'from' ? 'From' : 'To')); if (!box) return;
+  rSug[kind] = q.trim().length >= 2 ? suggest(q) : [];
+  box.innerHTML = rSug[kind].map((x, i) => '<button type="button" data-pick="' + kind + ':' + i + '"><b>' + esc(x.label) + '</b><span>' + esc(x.sub) + '</span></button>').join('') || (q.trim().length >= 2 ? '<p class="small">Não achei. Tentem o nome em inglês (ex.: Asakusa, Shinjuku) ou em japonês.</p>' : '');
+}
+function routeUi() {
+  loadRouter().then(() => { if (route() === 'metro' && metroTab === 'rota') updateRoute(); });
+  const hotels = DATA.places.filter(p => p.cat === 'hotel').slice(0, 4);
+  return '<div class="card rt"><label for="rFrom">De onde vocês saem</label><div class="fld"><input id="rFrom" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Estação ou lugar (ex.: Ariake)" value="' + esc(rFrom?.label || '') + '"><button type="button" data-gps aria-label="Usar minha localização">' + ic('crosshair') + '</button></div><div id="sugFrom" class="sug"></div>'
+    + '<div class="swaprow"><button type="button" class="swap" data-swap aria-label="Inverter origem e destino">' + ic('arrows-down-up') + '<span>Inverter</span></button></div>'
+    + '<label for="rTo">Para onde vão</label><div class="fld"><input id="rTo" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Estação ou lugar (ex.: Asakusa)" value="' + esc(rTo?.label || '') + '"></div><div id="sugTo" class="sug"></div>'
+    + (hotels.length ? '<p class="small" style="margin-top:12px">Atalhos: toque para usar o hotel</p><div class="rt-chips">' + hotels.map(h => '<button type="button" data-chip="' + esc(h.id) + '">' + ic('bed') + esc(h.name) + '</button>').join('') + '</div>' : '')
+    + '</div><div id="rOut" aria-live="polite">' + routeHtml() + '</div>';
+}
+function routeHtml() {
+  if (!RT) return '<p class="small" style="text-align:center;margin:18px 0">Carregando as linhas…</p>';
+  if (!rFrom || !rTo) return '<div class="card"><p class="small">Escolham a origem e o destino. Mostro as estações, as baldeações e onde descer. Funciona sem internet depois da primeira abertura.</p></div>';
+  if (rFrom.sid === rTo.sid) return '<div class="card"><p class="small">Origem e destino ficam na mesma estação.</p></div>';
+  const r = RT.find(rFrom.sid, rTo.sid);
+  if (!r) return '<div class="card"><p><b>Não achei caminho por trilhos.</b></p><p class="small">Pode ser um trecho fora das linhas que carreguei. Usem o botão do Maps abaixo.</p>' + mapsBtns() + '</div>';
+  const S = RT.ST, ch = r.steps.filter(s => s.type === 'xfer').length;
+  let h = '<div class="card rt-sum"><div class="big">~' + r.total + ' min</div><div class="small">' + (ch ? ch + (ch === 1 ? ' baldeação' : ' baldeações') : 'sem baldeação') + ' · ' + r.stops + (r.stops === 1 ? ' parada' : ' paradas') + '</div></div>';
+  h += '<ol class="rt-steps">';
+  if (rFrom.place) h += '<li class="walk"><span class="rt-ic">' + ic('person-simple-walk', 1) + '</span><div>Saiam de <b>' + esc(rFrom.label) + '</b> e andem até a estação <b>' + esc(stName(S[rFrom.sid])) + '</b> (' + walkTxt(rFrom.km) + ').</div></li>';
+  for (const s of r.steps) {
+    if (s.type === 'ride') {
+      const a = S[s.stops[0]], b = S[s.stops.at(-1)], mid = s.stops.slice(1, -1).map(i => stName(S[i])), n = s.stops.length - 1, L = RT.LN[s.line];
+      h += '<li class="ride" style="--lc:' + L.color + '"><span class="rt-ic">' + badge(s.line) + '</span><div><div class="rt-line">' + esc(L.name) + '</div>Embarquem em <b>' + esc(stName(a)) + '</b>, ' + (L.loop ? 'sentido <b>' + esc(stName(S[s.toward])) + '</b>' : 'rumo a <b>' + esc(stName(S[s.toward])) + '</b>') + '.'
+        + (n > 1 ? '<details><summary>' + n + ' paradas · ~' + Math.round(s.min) + ' min</summary><p>' + (mid.length ? 'Passam por: ' + mid.map(esc).join(', ') + '.' : '') + '</p></details>' : '<div class="small">1 parada · ~' + Math.round(s.min) + ' min</div>')
+        + '<div class="rt-out">' + ic('sign-out') + ' <span>Desçam em <b>' + esc(stName(b)) + '</b></span></div></div></li>';
+    } else if (s.type === 'xfer') h += '<li class="xfer"><span class="rt-ic">' + ic('arrows-left-right', 1) + '</span><div>Baldeação em <b>' + esc(stName(S[s.at])) + '</b>: sigam as placas da linha <b>' + esc(lineTxt(s.to)) + '</b> (~' + Math.round(s.min) + ' min com as caminhadas).</div></li>';
+    else h += '<li class="walk"><span class="rt-ic">' + ic('person-simple-walk', 1) + '</span><div>Caminhem de <b>' + esc(stName(S[s.from])) + '</b> até <b>' + esc(stName(S[s.to])) + '</b> (~' + Math.max(2, s.min) + ' min). Pode haver saída pela rua.</div></li>';
+  }
+  if (rTo.place) h += '<li class="walk"><span class="rt-ic">' + ic('flag-checkered', 1) + '</span><div>Da estação <b>' + esc(stName(S[rTo.sid])) + '</b> até <b>' + esc(rTo.label) + '</b>: ' + walkTxt(rTo.km) + '. Sigam as placas amarelas <b>出口</b> e confiram a saída no Maps.</div></li>';
+  else h += '<li class="walk"><span class="rt-ic">' + ic('flag-checkered', 1) + '</span><div>Cheguem em <b>' + esc(stName(S[rTo.sid])) + '</b>. Sigam as placas amarelas <b>出口</b> até a saída certa.</div></li>';
+  h += '</ol>' + mapsBtns() + '<p class="small rt-note">Tempo estimado, sem contar a espera pelo trem. A tarifa o Suica desconta sozinho na saída. Quando houver trens expressos, as placas da plataforma mandam mais que este roteiro. Linhas e estações vêm do OpenStreetMap.</p>';
+  return h;
+}
+function mapsBtns() {
+  const a = RT.ST[rFrom.sid], b = RT.ST[rTo.sid], o = encodeURIComponent((a.en || a.ja) + ' Station Japan'), d = encodeURIComponent((b.en || b.ja) + ' Station Japan');
+  return '<div class="row"><a class="btn full" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&origin=' + o + '&destination=' + d + '&travelmode=transit">' + ic('map-trifold', 1) + ' Conferir horários e tarifa no Google Maps</a></div>';
+}
+function updateRoute() { const o = $('#rOut'); if (o) o.innerHTML = routeHtml(); }
+function choose(kind, item) {
+  pickStation(kind, item);
+  const inp = $(kind === 'from' ? '#rFrom' : '#rTo'); if (inp) inp.value = item.label;
+  const box = $('#sug' + (kind === 'from' ? 'From' : 'To')); if (box) box.innerHTML = '';
+  updateRoute();
+  if (kind === 'from' && !rTo) $('#rTo')?.focus();
+}
+function useGps() {
+  if (!navigator.geolocation) return alert('Este aparelho não deu a localização.');
+  navigator.geolocation.getCurrentPosition(pos => {
+    loadRouter().then(() => { const n = RT.nearest(pos.coords.latitude, pos.coords.longitude, 6); if (!n) return alert('Vocês parecem estar longe das estações que conheço.'); choose('from', { sid: n.s.id, label: 'Minha localização', place: { name: 'Minha localização' }, km: n.km }); });
+  }, () => alert('Não consegui a localização. Liguem a localização do Safari ou digitem a estação.'), { enableHighAccuracy: true, timeout: 12000 });
+}
+
 /* ---------- metrô ---------- */
 const metroCache = {};
 async function renderMetro() {
+  if (metroTab !== 'mapa') return;
   const city = metroCity, el = $('#metro');
   try {
     if (!metroCache[city]) {
@@ -441,6 +524,11 @@ document.addEventListener('click', e => {
   else if (d.jump) document.getElementById(d.jump).scrollIntoView({ behavior: 'smooth' });
   else if (d.wx !== undefined) { wxCity = d.wx === 'fuji' ? 'fuji' : +d.wx; render(); }
   else if (d.metro) { metroCity = d.metro; render(true); }
+  else if (d.mtab) { metroTab = d.mtab; render(); }
+  else if (d.pick) { const [k, i] = d.pick.split(':'); const it = rSug[k][+i]; if (it) choose(k, it); }
+  else if ('swap' in d) { [rFrom, rTo] = [rTo, rFrom]; $('#rFrom').value = rFrom?.label || ''; $('#rTo').value = rTo?.label || ''; updateRoute(); }
+  else if ('gps' in d) useGps();
+  else if (d.chip) { const h = P[d.chip]; if (!h) return; const n = RT?.nearest(h.lat, h.lng); if (!n) return; const it = { sid: n.s.id, label: h.name, place: h, km: n.km }; choose(!rFrom ? 'from' : 'to', it); }
   else if (d.trip) { tripTab = d.trip; render(); }
   else if (d.ph) { phraseCat = d.ph; render(); }
   else if (d.say) say(d.say);
@@ -455,6 +543,7 @@ document.addEventListener('click', e => {
 document.addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'search') $('#list').innerHTML = listHtml(t.value);
+  else if (t.id === 'rFrom' || t.id === 'rTo') { const k = t.id === 'rFrom' ? 'from' : 'to'; if (k === 'from') rFrom = null; else rTo = null; showSug(k, t.value); updateRoute(); }
   else if (t.id === 'notes') store.set('notes', t.value);
   else if (['amount', 'iof', 'br', 'tax', 'useIof'].includes(t.id)) { if (t.id === 'iof') store.set('iof', t.value); if (t.id === 'useIof') store.set('useIof', t.checked ? '1' : '0'); calc(); }
 });

@@ -197,3 +197,27 @@ dialog::backdrop{background:rgba(8,10,20,.6);backdrop-filter:blur(3px)}
 .fuji:first-child{border-top:0}.fuji small{display:block;color:var(--red);font-weight:700;font-size:11px}
 .fuji .bar{height:9px;border-radius:9px;background:var(--card2);overflow:hidden;font-style:normal}.fuji .bar i{display:block;height:100%;border-radius:9px}
 .fuji em{font-style:normal;text-align:right;font-weight:700}.good .bar i{background:#3fa66b}.mid .bar i{background:#d9a326}.bad .bar i{background:#c8503f}
+
+/* planejador de trajeto */
+.fld{position:relative}.fld input{padding-right:52px}
+.fld [data-gps]{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:44px;height:44px;border-radius:12px;display:grid;place-items:center;font-size:22px;color:var(--red)}
+.sug{display:flex;flex-direction:column}
+.sug button{display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:1px;padding:10px 12px;min-height:48px;border-bottom:1px solid var(--line);font-size:15px}
+.sug button span{font-size:12.5px;color:var(--mut);font-weight:500}
+.sug .small{padding:8px 4px}
+.swaprow{display:flex;justify-content:flex-end;margin-top:6px}
+.swap{display:flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;border-radius:99px;font-size:14px;font-weight:600;color:var(--red)}
+.rt-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.rt-chips button{display:flex;align-items:center;gap:6px;min-height:44px;padding:0 14px;border-radius:99px;background:var(--card2);font-size:14px;font-weight:600}
+.rt-sum{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}.rt-sum .big{font-family:var(--serif,inherit);font-size:30px;font-weight:700}
+.rt-steps{list-style:none;margin:0 0 12px;padding:0}
+.rt-steps li{display:flex;gap:12px;background:var(--card);border-radius:var(--r);box-shadow:var(--shadow);padding:14px;margin-bottom:8px;font-size:15px;line-height:1.45}
+.rt-steps li.ride{border-left:0;box-shadow:var(--shadow),inset 5px 0 0 var(--lc)}
+.rt-steps li.xfer,.rt-steps li.walk{background:var(--card2);box-shadow:none;font-size:14px}
+.rt-ic{flex:none;width:38px;height:38px;display:grid;place-items:center;font-size:20px;color:var(--mut)}
+.rt-badge{display:inline-grid;place-items:center;min-width:38px;height:38px;padding:0 6px;border-radius:11px;font-weight:800;font-size:14px}
+.rt-line{font-weight:700;margin-bottom:2px}
+.rt-steps details{margin:6px 0;font-size:14px}.rt-steps summary{min-height:40px;display:flex;align-items:center;cursor:pointer;color:var(--mut);font-weight:600}
+.rt-steps details p{color:var(--mut);margin:0 0 6px}
+.rt-out{display:flex;align-items:center;gap:6px;margin-top:6px;font-weight:600}
+.rt-note{margin:4px 2px 14px;line-height:1.5}
