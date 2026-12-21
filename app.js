@@ -107,8 +107,9 @@ const PAGES = {
   },
 
   metro() {
-    const tabs = `<div class="seg">${[['rota', 'Planejar trajeto'], ['mapa', 'Mapa das linhas']].map(([k, t]) => `<button data-mtab="${k}" class="${metroTab === k ? 'on' : ''}">${t}</button>`).join('')}</div>`;
+    const tabs = `<div class="seg">${[['rota', 'Trajeto'], ['linhas', 'Por linhas'], ['mapa', 'Mapas']].map(([k, t]) => `<button data-mtab="${k}" class="${metroTab === k ? 'on' : ''}">${t}</button>`).join('')}</div>`;
     if (metroTab === 'rota') return `${head('Metrô e trem', 'Digitem de onde saem e para onde vão', tabs)}<div class="pad">${routeUi()}${metroTips()}</div>`;
+    if (metroTab === 'linhas') return `${head('Metrô e trem', 'Escolham a linha de saída e a de chegada', tabs)}<div class="pad">${linesUi()}${metroTips()}</div>`;
     return `${head('Metrô e trem', 'Use dois dedos para aproximar', tabs)}
       <div class="pad"><div class="seg" style="margin:0 0 12px">${[['tokyo', 'Tóquio'], ['osaka', 'Osaka']].map(([k, t]) => `<button data-metro="${k}" class="${metroCity === k ? 'on' : ''}">${t}</button>`).join('')}</div><div id="metro" role="img" aria-label="Mapa do metrô"></div>
       ${metroTips()}</div>`;
@@ -365,7 +366,7 @@ function renderMap() {
 }
 
 /* ---------- estações e linhas no mapa (opcional, desligado por padrão) ---------- */
-const KEY_LINES = new Set(['JR Yamanote', 'Ginza', 'Marunouchi', 'Toei Asakusa', 'Toei Oedo', 'Yurikamome', 'Rinkai', 'Tokyo Monorail', 'JR Chuo (rápida)', 'Keikyu Aeroporto', 'Narita Express', 'Keisei Sky Access', 'Shinkansen Tokaido (Nozomi)', 'Osaka Metro Midosuji', 'JR Osaka Loop', 'JR Kyoto/Kobe (rápida especial)', 'Kioto Karasuma', 'Kintetsu Nara (expresso Nara–Namba–Kobe)']);
+const KEY_LINES = new Set(['JR Yamanote', 'Ginza', 'Marunouchi', 'Toei Asakusa', 'Toei Oedo', 'Yurikamome', 'Rinkai', 'Tokyo Monorail', 'JR Chuo (rápida)', 'Keikyu Aeroporto', 'Narita Express', 'Keisei Sky Access', 'Shinkansen Tokaido (Nozomi)', 'Osaka Metro Midosuji', 'JR Osaka Loop', 'JR Kyoto/Kobe (rápida especial)', 'Kyoto Karasuma', 'Kintetsu Nara (expresso Nara–Namba–Kobe)']);
 let stOn = store.get('stOn') === '1', lnOn = store.get('lnOn') === '1', stLayer, lnLayer, stTier, stOrder, lnPolys = [], railReady = false;
 async function ensureRail() {
   await loadRouter(); if (!map || railReady) return;
@@ -413,6 +414,126 @@ function stationSheet(id) {
     + '<p class="note">As posições vêm do OpenStreetMap e as linhas no mapa são esquemáticas, ligando as estações em linha reta. Para achar a saída, sigam as placas amarelas <b>出口</b>.</p></div>');
 }
 
+
+/* ---------- por linhas: de uma linha para outra, com diagrama próprio ---------- */
+let lnFrom = null, lnTo = null, lnFromSt = null, lnToSt = null, lnOpt = 0, lnOpts = [], lnCity = 'tokyo', lnG, lnPickKind = 'from', lnHubs = null;
+const LN_BOX = { tokyo: [[35.5, 139.5], [35.82, 139.95]], kansai: [[34.55, 135.1], [35.1, 135.9]] };
+const LN_CITIES = [['tokyo', 'Tóquio'], ['kansai', 'Osaka · Kyoto · Kobe']];
+const lnLine = id => RT.LL.find(l => l.id === id);
+const lnSt = s => esc(stName(RT.ST[s]));
+function linesUi() {
+  loadRouter().then(() => { if (route() === 'metro' && metroTab === 'linhas') { lnRefresh(); initLineMap(); } });
+  return '<div id="lnTop"></div><div id="lnOut" aria-live="polite"><p class="small" style="text-align:center;margin:18px 0">Carregando as linhas…</p></div>'
+    + '<div class="sec"><h2>Diagrama</h2></div><div class="seg" id="lnSeg" style="margin:0"></div><div id="lnmap" role="img" aria-label="Diagrama das linhas de metrô e trem"></div>'
+    + '<p class="small" style="margin-top:8px">Toquem numa linha do diagrama para escolhê-la. Ele é esquemático: liga as estações em linha reta.</p>';
+}
+const lnPick = (k, id, st) => {
+  const L = id != null ? lnLine(id) : null;
+  return '<button type="button" class="lpick" data-lpick="' + k + '">' + (L ? badge(id) + '<span><b>' + esc(L.name) + '</b></span>' : '<span class="mut">Escolher a linha</span>') + ic('caret-down') + '</button>'
+    + (L ? '<select id="lnSt_' + k + '" aria-label="Estação (opcional)"><option value="">Estação (opcional)</option>' + L.seq.map(s => '<option value="' + s + '"' + (st === s ? ' selected' : '') + '>' + lnSt(s) + '</option>').join('') + '</select>' : '');
+};
+const lnTopHtml = () => '<div class="card rt"><label>Estou na linha</label>' + lnPick('from', lnFrom, lnFromSt)
+  + '<div class="swaprow"><button type="button" class="swap" data-lswap aria-label="Inverter as linhas">' + ic('arrows-down-up') + '<span>Inverter</span></button></div>'
+  + '<label>Quero chegar na linha</label>' + lnPick('to', lnTo, lnToSt)
+  + (lnFrom != null || lnTo != null ? '<div class="swaprow"><button type="button" class="swap" data-lclear>' + ic('x') + '<span>Limpar</span></button></div>' : '') + '</div>';
+function lnOptHtml(o, i) {
+  const chain = o.lines.map((c, j) => (j ? ic('caret-right') : '') + badge(c)).join(''), known = o.total != null;
+  const head = '<div class="lhead"><div class="lchain">' + chain + '</div><div><b>' + (o.changes === 1 ? '1 baldeação' : o.changes + ' baldeações') + '</b>' + (known ? ' · ~' + o.total + ' min' : '') + '</div></div>';
+  if (i !== lnOpt) return '<button type="button" class="card lopt" data-lopt="' + i + '">' + head + '<span class="small mut">Trocas em ' + o.xfers.map(x => lnSt(x.at)).join(' e ') + '</span></button>';
+  const k = o.lines.length - 1; let h = '<div class="card lopt on">' + head + '<ol class="rt-steps">';
+  o.rides.forEach((r, j) => {
+    const L = lnLine(r.line);
+    h += '<li class="ride" style="--lc:' + L.color + '"><span class="rt-ic">' + badge(r.line) + '</span><div><div class="rt-line">' + esc(L.name) + '</div>'
+      + (r.from != null ? 'Embarquem em <b>' + lnSt(r.from) + '</b>' : j === 0 ? 'Embarquem nesta linha' : 'Peguem esta linha') + (r.toward != null ? ', ' + (L.loop ? 'sentido' : 'rumo a') + ' <b>' + lnSt(r.toward) + '</b>' : '') + (r.min != null ? ' (~' + r.min + ' min)' : '') + '.'
+      + (j === k ? (r.to != null ? '<div class="rt-out">' + ic('sign-out') + ' <span>Desçam em <b>' + lnSt(r.to) + '</b></span></div>' : '') : '') + '</div></li>';
+    if (j < k) {
+      const x = o.xfers[j], free = (j === 0 && lnFromSt == null) || (j === k - 1 && lnToSt == null);
+      h += '<li class="xfer"><span class="rt-ic">' + ic('arrows-left-right', 1) + '</span><div>Baldeação em <b>' + lnSt(x.at) + '</b>' + (x.walk ? ': caminhem ~' + x.walk + ' min até <b>' + lnSt(x.to) + '</b>' : '') + ', para a <b>' + esc(lnLine(x.into).name) + '</b>.'
+        + (free && x.alts.length ? '<div class="small mut">Também dá para trocar em: ' + x.alts.map(lnSt).join(', ') + '.</div>' : '') + '</div></li>';
+    }
+  });
+  h += '</ol>' + (lnFromSt != null && lnToSt != null ? '<div class="row"><button type="button" class="btn main" data-lgo>' + ic('list-numbers', 1) + ' Ver estação a estação</button></div>' : '<p class="small mut" style="margin-top:8px">Escolham também as estações (campos acima) para eu calcular o tempo e o sentido.</p>') + '</div>';
+  return h;
+}
+function lnResults() {
+  lnOpts = [];
+  if (lnFrom == null || lnTo == null) return '<div class="card"><p class="small">Escolham a linha em que estão e a linha aonde querem chegar. Mostro quais linhas pegar e onde fazer cada baldeação, e desenho o caminho no diagrama.</p></div>';
+  if (lnFrom === lnTo) return '<div class="card"><p class="small">É a mesma linha. Para ir de uma estação a outra, usem a aba <b>Trajeto</b>.</p></div>';
+  lnOpts = RT.lineRoutes(lnFrom, lnTo, lnFromSt, lnToSt);
+  if (!lnOpts.length) return '<div class="card"><p><b>Não achei ligação por trilhos entre essas duas linhas.</b></p><p class="small">Podem estar em regiões diferentes ou fora das linhas que carreguei. Experimentem pela aba Trajeto, com os nomes das estações.</p></div>';
+  if (lnOpt >= lnOpts.length) lnOpt = 0;
+  return lnOpts.map(lnOptHtml).join('') + '<p class="small rt-note">Tempos estimados, sem esperar o trem, com a caminhada das baldeações. Quando houver trens expressos, as placas da plataforma mandam mais que este roteiro. Linhas e estações vêm do OpenStreetMap.</p>';
+}
+function lnRefresh(noFit) {
+  if (!RT || !$('#lnTop')) return;
+  $('#lnTop').innerHTML = lnTopHtml(); $('#lnOut').innerHTML = lnResults();
+  $('#lnSeg').innerHTML = LN_CITIES.map(([k, t]) => '<button type="button" data-lcity="' + k + '" class="' + (lnCity === k ? 'on' : '') + '">' + t + '</button>').join('');
+  lnDraw(); if (!noFit) lnFit();
+}
+function openLinePicker(k) {
+  lnPickKind = k;
+  show('<button class="round close" data-close aria-label="Fechar">' + ic('x') + '</button><div class="body"><h2>' + (k === 'from' ? 'Estou na linha' : 'Quero chegar na linha') + '</h2><div style="margin-top:12px"><input id="lnQ" type="search" placeholder="Buscar (ex.: Ginza, Yamanote, Midosuji)" aria-label="Buscar linha" autocomplete="off"></div><div id="lnList">' + lnListHtml('') + '</div></div>');
+}
+function lnListHtml(q) {
+  const f = norm(q), ord = { metro: 0, jr: 1, jrr: 1, jrx: 2, mono: 3, priv: 4, privx: 4, shin: 5 };
+  return [['tokyo', 'Tóquio'], ['kansai', 'Osaka · Kyoto · Nara · Kobe'], ['shin', 'Longa distância']].map(([g, title]) => {
+    const items = RT.LL.filter(l => l.city === g && (!f || norm(l.name).includes(f))).sort((a, b) => (ord[a.type] ?? 9) - (ord[b.type] ?? 9) || a.name.localeCompare(b.name));
+    return items.length ? '<div class="sec"><h2>' + title + '</h2></div>' + items.map(l => '<button type="button" class="lrow" data-lsel="' + l.id + '">' + badge(l.id) + '<span>' + esc(l.name) + '</span></button>').join('') : '';
+  }).join('') || '<p class="note">Nenhuma linha encontrada.</p>';
+}
+function lnChoose(k, id) {
+  if (k === 'from') { lnFrom = id; lnFromSt = null; } else { lnTo = id; lnToSt = null; }
+  const c = lnLine(id).city; if (c !== 'shin') lnCity = c;
+  lnOpt = 0; lnRefresh();
+}
+function lnTap(c) { // toque numa linha do diagrama: primeiro a de saída, depois a de chegada
+  if (lnFrom == null) lnChoose('from', c); else if (lnTo == null && c !== lnFrom) lnChoose('to', c); else { lnTo = null; lnToSt = null; lnChoose('from', c); }
+}
+function initLineMap() {
+  const el = $('#lnmap'); if (!el) return;
+  loadRouter().then(() => {
+    if (!el.isConnected || metroMap) return;
+    metroMap = L.map(el, { zoomControl: false, attributionControl: false, zoomSnap: .25, minZoom: 6, maxZoom: 15 });
+    lnG = L.layerGroup().addTo(metroMap);
+    metroMap.on('zoomend', lnDraw);
+    lnRefresh();
+  });
+}
+function lnDraw() {
+  if (!metroMap || !lnG || !RT) return;
+  lnG.clearLayers();
+  const opt = lnOpts[lnOpt], chosen = new Set(opt ? opt.lines : [lnFrom, lnTo].filter(x => x != null)), z = metroMap.getZoom(), groups = new Map();
+  for (const Ln of RT.LN) {
+    const pts = Ln.seq.map(i => [RT.ST[i].lat, RT.ST[i].lon]); if (pts.length < 2) continue; if (Ln.loop) pts.push(pts[0]);
+    const c = RT.canon[Ln.id]; (groups.get(c) || groups.set(c, []).get(c)).push({ pts, color: Ln.color });
+  }
+  for (const [c, arr] of groups) for (const x of arr) L.polyline(x.pts, { color: '#000', weight: 22, opacity: 0, bubblingMouseEvents: false }).on('click', () => lnTap(c)).addTo(lnG);
+  for (const [c, arr] of groups) if (!chosen.has(c)) for (const x of arr) L.polyline(x.pts, { color: x.color, weight: 2.5, opacity: chosen.size ? .25 : .65, interactive: false }).addTo(lnG);
+  for (const c of chosen) for (const x of groups.get(c) || []) {
+    L.polyline(x.pts, { color: '#fff', weight: 10, opacity: .95, interactive: false }).addTo(lnG);
+    L.polyline(x.pts, { color: x.color, weight: 6, opacity: 1, interactive: false }).addTo(lnG);
+  }
+  const dot = (s, o, label, cls) => { const m = L.circleMarker([RT.ST[s].lat, RT.ST[s].lon], Object.assign({ fillColor: '#fff', fillOpacity: 1, interactive: false }, o)).addTo(lnG); if (label) m.bindTooltip(esc(stName(RT.ST[s])), { permanent: true, direction: 'right', offset: [o.radius + 2, 0], className: 'stl ' + (cls || ''), opacity: 1 }); };
+  // estações das linhas escolhidas, só com zoom
+  if (z >= 12.5) for (const c of chosen) for (const s of lnLine(c).seq) dot(s, { radius: 3.5, color: lnLine(c).color, weight: 2 }, z >= 13.5);
+  // grandes baldeações como referência
+  lnHubs ||= RT.ST.filter(s => new Set(RT.linesAt(s.id).map(l => l.name)).size >= 4).map(s => s.id);
+  const mark = new Set(opt ? opt.xfers.flatMap(x => [x.at, x.to]) : []);
+  for (const s of lnHubs) if (!mark.has(s) && RT.ST[s].lat > 0) dot(s, { radius: 5, color: '#59606f', weight: 2 }, z >= 11.5);
+  if (opt) {
+    opt.xfers.forEach(x => { dot(x.at, { radius: 9, color: '#171b28', weight: 4 }, true, 'stl-x'); if (x.to !== x.at) dot(x.to, { radius: 9, color: '#171b28', weight: 4 }, true, 'stl-x'); });
+    if (lnFromSt != null) dot(lnFromSt, { radius: 9, color: '#2f9e44', weight: 5 }, true, 'stl-x');
+    if (lnToSt != null) dot(lnToSt, { radius: 9, color: '#c13526', weight: 5 }, true, 'stl-x');
+  }
+}
+function lnFit() {
+  if (!metroMap) return;
+  const opt = lnOpts[lnOpt], box = LN_BOX[lnCity] || LN_BOX.tokyo;
+  const pts = opt ? [...opt.xfers.flatMap(x => [x.at, x.to]), lnFromSt, lnToSt].filter(s => s != null).map(s => [RT.ST[s].lat, RT.ST[s].lon]) : [];
+  if (pts.length > 1 && new Set(pts.map(String)).size > 1) metroMap.fitBounds(pts, { padding: [50, 50], maxZoom: 13, animate: false });
+  else if (pts.length) metroMap.setView(pts[0], 12.5, { animate: false });
+  else metroMap.fitBounds(box, { animate: false });
+}
 
 /* ---------- planejador de trajeto ---------- */
 const metroTips = () => `<div class="card" style="margin-top:14px"><h3>Como se orientar</h3><ul class="steps"><li>Cada linha tem uma cor e uma letra; cada estação, um número (Asakusa = G19).</li><li>Sigam as placas amarelas 出口 para achar a saída e confiram o número antes de subir.</li><li>Encostem o Suica do iPhone na catraca na entrada e na saída.</li><li>JR, Yurikamome e Rinkai não são metrô: têm catracas próprias, mas o Suica funciona.</li></ul></div>`;
@@ -496,6 +617,7 @@ function useGps() {
 /* ---------- metrô ---------- */
 const metroCache = {};
 async function renderMetro() {
+  if (metroTab === 'linhas') return initLineMap();
   if (metroTab !== 'mapa') return;
   const city = metroCity, el = $('#metro');
   try {
@@ -586,6 +708,13 @@ document.addEventListener('click', e => {
   else if (d.jump) document.getElementById(d.jump).scrollIntoView({ behavior: 'smooth' });
   else if (d.wx !== undefined) { wxCity = d.wx === 'fuji' ? 'fuji' : +d.wx; render(); }
   else if (d.metro) { metroCity = d.metro; render(true); }
+  else if (d.lpick) openLinePicker(d.lpick);
+  else if (d.lsel != null) { lnChoose(lnPickKind, +d.lsel); $('#sheet').close(); }
+  else if (d.lopt != null) { lnOpt = +d.lopt; lnRefresh(); }
+  else if ('lswap' in d) { [lnFrom, lnTo, lnFromSt, lnToSt] = [lnTo, lnFrom, lnToSt, lnFromSt]; lnOpt = 0; lnRefresh(); }
+  else if ('lclear' in d) { lnFrom = lnTo = lnFromSt = lnToSt = null; lnOpt = 0; lnRefresh(); }
+  else if (d.lcity) { lnCity = d.lcity; lnRefresh(); }
+  else if ('lgo' in d) { pickStation('from', { sid: lnFromSt, label: stName(RT.ST[lnFromSt]) }); pickStation('to', { sid: lnToSt, label: stName(RT.ST[lnToSt]) }); metroTab = 'rota'; render(); }
   else if (d.mtab) { metroTab = d.mtab; render(); }
   else if (d.pick) { const [k, i] = d.pick.split(':'); const it = rSug[k][+i]; if (it) choose(k, it); }
   else if ('swap' in d) { [rFrom, rTo] = [rTo, rFrom]; $('#rFrom').value = rFrom?.label || ''; $('#rTo').value = rTo?.label || ''; updateRoute(); }
@@ -606,6 +735,8 @@ document.addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'search') $('#list').innerHTML = listHtml(t.value);
   else if (t.id === 'rFrom' || t.id === 'rTo') { const k = t.id === 'rFrom' ? 'from' : 'to'; if (k === 'from') rFrom = null; else rTo = null; showSug(k, t.value); updateRoute(); }
+  else if (t.id === 'lnQ') $('#lnList').innerHTML = lnListHtml(t.value);
+  else if (t.id === 'lnSt_from' || t.id === 'lnSt_to') { const v = t.value === '' ? null : +t.value; if (t.id === 'lnSt_from') lnFromSt = v; else lnToSt = v; lnOpt = 0; lnRefresh(); }
   else if (t.id === 'notes') store.set('notes', t.value);
   else if (['amount', 'iof', 'br', 'tax', 'useIof'].includes(t.id)) { if (t.id === 'iof') store.set('iof', t.value); if (t.id === 'useIof') store.set('useIof', t.checked ? '1' : '0'); calc(); }
 });

@@ -65,6 +65,69 @@ function buildRouter(g) {
     return hits.slice(0, n).map(h => h[2]);
   };
   const linesAt = i => onSt[i].map(l => LN[l]);
-  return { ST, LN, find, search, nearest, linesAt };
+  // ---- de linha a linha: quais linhas pegar e onde fazer cada baldeação ----
+  const canonName = n => n.replace(/\s*\(ramal[^)]*\)/, '');
+  const canon = LN.map(L => LN.findIndex(x => canonName(x.name) === canonName(L.name)));
+  const LL = [...new Set(canon)].map(id => {
+    const own = LN.filter((_, i) => canon[i] === id), seq = [...new Set(own.flatMap(L => L.seq))], lat = seq.reduce((a, i) => a + ST[i].lat, 0) / seq.length;
+    return { id, name: canonName(LN[id].name), type: LN[id].type, color: LN[id].color, code: LN[id].code, loop: LN[id].loop, members: own.map(L => L.id), seq, city: LN[id].type === 'shin' ? 'shin' : lat > 35.2 ? 'tokyo' : 'kansai' };
+  });
+  const ladj = LN.map(() => new Map());
+  for (const [a, b, t, l] of g.ed) { (ladj[l].get(a) || ladj[l].set(a, []).get(a)).push([b, t]); (ladj[l].get(b) || ladj[l].set(b, []).get(b)).push([a, t]); }
+  const rideCache = new Map();
+  const rideFrom = (c, a) => { const k = c * 100000 + a; if (rideCache.has(k)) return rideCache.get(k); const d = new Map([[a, 0]]), h = new Heap(); h.push([0, a]); while (h.size) { const [dd, u] = h.pop(); if (dd > d.get(u)) continue; for (const m of LL.find(x => x.id === c).members) for (const [v, w] of ladj[m].get(u) || []) { const nd = dd + w; if (nd < (d.get(v) ?? Infinity)) { d.set(v, nd); h.push([nd, v]); } } } rideCache.set(k, d); return d; };
+  const rideMin = (c, a, b) => a === b ? 0 : (rideFrom(c, a).get(b) ?? Infinity);
+  // estações de cada linha (agrupada) e ligações entre linhas (mesma estação ou caminhada curta)
+  const lineSts = new Map(LL.map(L => [L.id, new Set(L.seq)]));
+  const links = new Map(), addLink = (A, B, a, b, w) => { if (A === B) return; const k = A + '>' + B; (links.get(k) || links.set(k, []).get(k)).push({ a, b, w }); };
+  onSt.forEach((ls, s) => { const cs = [...new Set(ls.map(l => canon[l]))]; for (const A of cs) for (const B of cs) addLink(A, B, s, s, 0); });
+  for (const [a, b, w] of g.wk) for (const A of new Set(onSt[a].map(l => canon[l]))) for (const B of new Set(onSt[b].map(l => canon[l]))) { addLink(A, B, a, b, w + 2); addLink(B, A, b, a, w + 2); }
+  const nextLines = new Map(); for (const k of links.keys()) { const [A, B] = k.split('>').map(Number); (nextLines.get(A) || nextLines.set(A, []).get(A)).push(B); }
+  const xferMin = (A, B) => xferCost(A, B);
+  const dirToward = (c, a, b) => {
+    const L = LL.find(x => x.id === c); if (!L || a === b) return null;
+    for (const m of L.members) { const seq = LN[m].seq, ia = seq.indexOf(a), ib = seq.indexOf(b); if (ia < 0 || ib < 0) continue;
+      if (LN[m].loop) { const n = seq.length, fw = (ib - ia + n) % n; return fw <= n - fw ? seq[(ia + 1) % n] : seq[(ia - 1 + n) % n]; }
+      return ib > ia ? seq[seq.length - 1] : seq[0]; }
+    return null;
+  };
+  // opções de caminho entre duas linhas (e, se vierem as estações, com tempo e sentido)
+  function lineRoutes(X, Y, sFrom = null, sTo = null, max = 4) {
+    X = canon[X]; Y = canon[Y]; if (X === Y) return [];
+    const dist = new Map([[X, 0]]), q = [X]; while (q.length) { const u = q.shift(); for (const v of nextLines.get(u) || []) if (!dist.has(v)) { dist.set(v, dist.get(u) + 1); q.push(v); } }
+    if (!dist.has(Y)) return [];
+    const best = dist.get(Y), paths = [];
+    const dfs = (u, path, seen) => { if (paths.length > 400) return; if (u === Y) { paths.push(path.slice()); return; } if (path.length - 1 >= Math.min(best + 1, 3)) return; for (const v of nextLines.get(u) || []) if (!seen.has(v)) { seen.add(v); path.push(v); dfs(v, path, seen); path.pop(); seen.delete(v); } };
+    dfs(X, [X], new Set([X]));
+    const out = [];
+    for (const path of paths) {
+      const k = path.length - 1; let layer = null; const states = [];
+      for (let i = 0; i < k; i++) {
+        const cands = links.get(path[i] + '>' + path[i + 1]); if (!cands) { layer = null; break; }
+        const cur = cands.map(c => {
+          let base = xferMin(path[i], path[i + 1]) + c.w, from = -1;
+          if (i === 0) base += sFrom != null ? rideMin(path[0], sFrom, c.a) : 0;
+          else { let bv = Infinity; layer.forEach((p, j) => { const v = p.cost + rideMin(path[i], p.c.b, c.a); if (v < bv) { bv = v; from = j; } }); base += bv; }
+          return { c, cost: base, from };
+        });
+        states.push(cur); layer = cur;
+      }
+      if (!layer) continue;
+      let bi = -1, bv = Infinity; layer.forEach((p, j) => { const v = p.cost + (sTo != null ? rideMin(path[k], p.c.b, sTo) : 0); if (v < bv) { bv = v; bi = j; } });
+      if (!isFinite(bv)) continue;
+      const pick = []; for (let i = k - 1, j = bi; i >= 0; i--) { pick[i] = states[i][j]; j = states[i][j].from; }
+      const known = sFrom != null && sTo != null;
+      const rides = path.map((c, i) => { const a = i === 0 ? sFrom : pick[i - 1].c.b, b = i === k ? sTo : pick[i].c.a; return { line: c, from: a, to: b, min: a != null && b != null ? Math.round(rideMin(c, a, b)) : null, toward: a != null && b != null ? dirToward(c, a, b) : null }; });
+      if (rides.slice(1, -1).some(r => r.from === r.to)) continue; // baldeação dupla na mesma estação: o trecho do meio não existe
+      const xfers = pick.map((p, i) => {
+        const stationsAlt = [...new Set(links.get(path[i] + '>' + path[i + 1]).filter(c => c.w === 0).map(c => c.a))].filter(s => s !== p.c.a).sort((a, b) => onSt[b].length - onSt[a].length).slice(0, 5);
+        return { at: p.c.a, to: p.c.b, walk: p.c.w ? Math.max(1, p.c.w - 2) : 0, from: path[i], into: path[i + 1], alts: stationsAlt };
+      });
+      out.push({ lines: path, rides, xfers, changes: k, total: known ? Math.round(bv) : null, score: k * 100 + bv });
+    }
+    out.sort((a, b) => a.score - b.score);
+    const seenKey = new Set(); return out.filter(o => { const kk = o.lines.join('-') + '|' + o.xfers.map(x => x.at).join(','); if (seenKey.has(kk)) return false; seenKey.add(kk); return true; }).slice(0, max);
+  }
+  return { ST, LN, LL, canon, find, search, nearest, linesAt, lineRoutes };
 }
 if (typeof module !== 'undefined') module.exports = { buildRouter };
