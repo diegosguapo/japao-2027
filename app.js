@@ -5,9 +5,10 @@ const store = { get: k => { try { return localStorage.getItem(k); } catch { retu
 const ic = (n, fill) => `<i class="${fill ? 'ph-fill' : 'ph'} ph-${n}" aria-hidden="true"></i>`;
 
 const CATS = {
-  all: ['Tudo', 'map-pin', '#c13526', '旅'], ponto: ['Pontos turísticos', 'bank', '#c13526', '寺'], parque: ['Parques', 'tree', '#2f7d52', '園'],
-  comida: ['Restaurantes', 'bowl-food', '#c26a12', '食'], carne: ['Wagyu / Kobe', 'cow', '#8c2f2a', '肉'], doce: ['Moti e matcha', 'coffee', '#5d7f22', '茶'],
-  brecho: ['Brechós', 'handbag', '#71459c', '古'], compras: ['Compras', 'shopping-bag', '#1f7391', '買'], hotel: ['Hotéis', 'bed', '#26366b', '宿'], transporte: ['Transporte', 'train', '#4d586e', '駅'],
+  all: ['Tudo', 'map-pin', '#c13526', '旅', '📍'], ponto: ['Pontos turísticos', 'bank', '#c13526', '寺', '⛩️'], parque: ['Parques', 'tree', '#2f7d52', '園', '🌳'],
+  comida: ['Restaurantes', 'bowl-food', '#c26a12', '食', '🍜'], carne: ['Wagyu / Kobe', 'cow', '#8c2f2a', '肉', '🥩'], doce: ['Moti e matcha', 'coffee', '#5d7f22', '茶', '🍵'],
+  brecho: ['Brechós', 'handbag', '#71459c', '古', '👜'], compras: ['Compras', 'shopping-bag', '#1f7391', '買', '🛍️'], sylv: ['Sylvanian Families', 'house-line', '#d6457a', '森', '🐰'],
+  hotel: ['Hotéis', 'bed', '#26366b', '宿', '🏨'], transporte: ['Transporte', 'train', '#4d586e', '駅', '🚆'],
 };
 
 let DATA, P, KEY, WHO, map, layer, meMarker, metroMap, heroTimer;
@@ -342,11 +343,11 @@ function ensureMap() {
 }
 const marker = (p, label) => L.marker([p.lat, p.lng], {
   title: p.name,
-  icon: L.divIcon({ className: '', iconSize: [36, 36], iconAnchor: [18, 40], html: `<div class="pin" style="--c:${CATS[p.cat][2]}">${label ? `<b>${label}</b>` : ic(CATS[p.cat][1], 1)}</div>` }),
+  icon: L.divIcon({ className: '', iconSize: [36, 36], iconAnchor: [18, 40], html: `<div class="pin" style="--c:${CATS[p.cat][2]}">${label ? `<b>${label}</b>` : `<span class="em" aria-hidden="true">${CATS[p.cat][4]}</span>`}</div>` }),
 }).on('click', () => sheet(p.id));
 function renderMap() {
   ensureMap(); layer.clearLayers(); map.invalidateSize();
-  $('#cats').innerHTML = (dayOnMap ? `<button class="on" data-c="day">${ic('x')} Dia ${dayOnMap.date.slice(8)}</button>` : '') + Object.entries(CATS).map(([k, c]) => `<button data-c="${k}" class="${!dayOnMap && k === cat ? 'on' : ''}">${ic(c[1], 1)} ${c[0]}</button>`).join('');
+  $('#cats').innerHTML = (dayOnMap ? `<button class="on" data-c="day">${ic('x')} Dia ${dayOnMap.date.slice(8)}</button>` : '') + Object.entries(CATS).map(([k, c]) => `<button data-c="${k}" class="${!dayOnMap && k === cat ? 'on' : ''}"><span aria-hidden="true">${c[4]}</span> ${c[0]}</button>`).join('');
   let pts;
   if (dayOnMap) {
     pts = dayOnMap.stops.map(s => P[s[0]]);
@@ -469,7 +470,7 @@ function sheet(id) {
   const p = P[id];
   const visits = DATA.days.flatMap(d => d.stops.filter(s => s[0] === id).map(s => ({ d, time: s[1], how: s[2], tip: s[3] })));
   show(`<button class="round close" data-close aria-label="Fechar">${ic('x')}</button>${photo(p, 'sheet-img')}
-    <div class="body"><p class="mut small">${ic(CATS[p.cat][1], 1)} ${CATS[p.cat][0]} · ${esc(p.city)}</p><h2>${esc(p.name)}</h2><p style="margin-top:8px">${esc(p.desc)}</p>
+    <div class="body"><p class="mut small"><span aria-hidden="true">${CATS[p.cat][4]}</span> ${CATS[p.cat][0]} · ${esc(p.city)}</p><h2>${esc(p.name)}</h2><p style="margin-top:8px">${esc(p.desc)}</p>
       <div class="row">${ext(appleRoute(p), ic('navigation-arrow', 1) + ' Como chegar', 'main')}${ext(apple(p), ic('map-pin', 1) + ' Apple Maps')}${ext(google(p), 'Google Maps')}${ext('https://www.google.com/search?tbm=isch&q=' + q(p), ic('images') + ' Fotos')}</div>
       ${p.approx ? '<p class="note">Posição aproximada no mapa. Os botões buscam pelo nome: confiram o endereço antes de ir.</p>' : ''}
       ${p.best ? `<p class="note">${esc(p.best)}</p>` : ''}
@@ -500,7 +501,16 @@ function render(keepScroll) {
   if (r === 'clima') wxCity === 'fuji' ? loadFuji() : loadForecast();
   if (r === 'moeda') { calc(); loadRate(); }
 }
-function start(data) {
+async function start(data) {
+  // lojas Sylvanian: arquivo público com os dados do site oficial, juntado aos dados da família
+  try {
+    const s = await (await fetch('sylvanian.json', { cache: 'no-cache' })).json(), have = new Set(data.places.map(p => p.id));
+    s.places.forEach(p => { if (!have.has(p.id)) data.places.push(p); });
+    const g = (data.shop || []).find(x => x.k === s.group);
+    if (g) s.places.forEach(p => { if (!g.ids.includes(p.id)) g.ids.push(p.id); });
+    data.places.forEach(p => { if (s.notes?.[p.id] && !p.desc.includes(s.notes[p.id])) p.desc += ' ' + s.notes[p.id]; });
+  } catch {}
+  data.places.forEach(p => { if (p.id.startsWith('sylv_')) p.cat = 'sylv'; });
   DATA = data; P = Object.fromEntries(data.places.map(p => [p.id, p])); WHO = data.info.who;
   $('#lock').hidden = true; $('#app').hidden = false;
   addEventListener('hashchange', () => { $('#sheet').close(); if (route() !== 'mapa') dayOnMap = null; render(); });
