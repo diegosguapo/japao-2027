@@ -675,11 +675,14 @@ function render(keepScroll) {
 }
 async function start(data) {
   // arquivos públicos com lugares de fontes oficiais (lojas Sylvanian, aeroportos), juntados aos dados da família
-  for (const f of ['sylvanian.json', 'aeroportos.json']) try {
+  for (const f of ['sylvanian.json', 'aeroportos.json', 'beleza.json']) try {
     const s = await (await fetch(f, { cache: 'no-cache' })).json(), have = new Set(data.places.map(p => p.id));
     s.places.forEach(p => { if (!have.has(p.id)) data.places.push(p); });
     const g = s.group && (data.shop || []).find(x => x.k === s.group);
     if (g) s.places.forEach(p => { if (!g.ids.includes(p.id)) g.ids.push(p.id); });
+    for (const [k, ids] of Object.entries(s.groups || {})) { const g2 = (data.shop || []).find(x => x.k === k); if (g2) ids.forEach(i => { if (!g2.ids.includes(i)) g2.ids.push(i); }); }
+    for (const [k, list] of Object.entries(s.chains || {})) { const g2 = (data.shop || []).find(x => x.k === k); if (g2) list.forEach(c => { if (!g2.chains.some(o => o[0] === c[0])) g2.chains.push(c); }); }
+    for (const [k, d] of Object.entries(s.gdesc || {})) { const g2 = (data.shop || []).find(x => x.k === k); if (g2 && !g2.d) g2.d = d; }
     data.places.forEach(p => { if (s.notes?.[p.id] && !p.desc.includes(s.notes[p.id])) p.desc += ' ' + s.notes[p.id]; });
   } catch {}
   data.places.forEach(p => { if (p.id.startsWith('sylv_')) p.cat = 'sylv'; else if (p.id.startsWith('a_')) p.cat = 'aeroporto'; });

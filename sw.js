@@ -1,6 +1,6 @@
 // app: rede primeiro (atualiza quando houver internet); fotos, mapas e bibliotecas: cache primeiro
-const V = 'japao-v15';
-const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'route.js','sylvanian.json','aeroportos.json', 'metro-graph.json', 'data.enc.json', 'metro-tokyo.enc', 'metro-osaka.enc', 'manifest.webmanifest', 'icon.png?v=2',
+const V = 'japao-v16';
+const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'route.js','sylvanian.json','aeroportos.json','beleza.json', 'metro-graph.json', 'data.enc.json', 'metro-tokyo.enc', 'metro-osaka.enc', 'manifest.webmanifest', 'icon.png?v=2',
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
   'https://unpkg.com/@phosphor-icons/web@2.1.1/src/regular/style.css', 'https://unpkg.com/@phosphor-icons/web@2.1.1/src/fill/style.css',
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
