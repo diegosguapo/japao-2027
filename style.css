@@ -224,3 +224,9 @@ dialog::backdrop{background:rgba(8,10,20,.6);backdrop-filter:blur(3px)}
 
 .pin .em{font-size:19px;line-height:1;font-style:normal}
 #cats button span[aria-hidden]{font-size:15px;line-height:1}
+#maptools{position:absolute;right:14px;bottom:calc(var(--bot) + 280px);z-index:500;display:flex;flex-direction:column;gap:8px;align-items:flex-end}
+#maptools button{display:flex;align-items:center;gap:6px;min-height:42px;padding:0 14px;border-radius:99px;background:var(--card);border:1px solid var(--line);box-shadow:var(--shadow);font-size:14px;font-weight:600}
+#maptools button.on{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.leaflet-tooltip.stl{background:rgba(255,252,246,.92);border:0;box-shadow:0 1px 3px rgba(0,0,0,.25);color:#171b28;font:700 11px/1 system-ui,sans-serif;padding:3px 6px;border-radius:6px;pointer-events:none}
+.leaflet-tooltip.stl::before{display:none!important}
+.st-ln{display:flex;align-items:center;gap:10px;margin-top:8px;font-weight:600}

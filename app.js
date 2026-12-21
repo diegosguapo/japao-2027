@@ -361,6 +361,56 @@ function renderMap() {
   $('#rail').scrollLeft = 0;
   const fit = !dayOnMap && cat === 'all' ? pts.filter(p => p.city === 'Tóquio' && p.cat !== 'transporte' && p.id !== 'disneysea') : pts;
   if (fit.length) map.fitBounds(fit.map(p => [p.lat, p.lng]), { paddingTopLeft: [40, 90], paddingBottomRight: [40, 200], maxZoom: 16, animate: false });
+  syncTools(); if (stOn || lnOn) ensureRail().then(paintRail);
+}
+
+/* ---------- estações e linhas no mapa (opcional, desligado por padrão) ---------- */
+const KEY_LINES = new Set(['JR Yamanote', 'Ginza', 'Marunouchi', 'Toei Asakusa', 'Toei Oedo', 'Yurikamome', 'Rinkai', 'Tokyo Monorail', 'JR Chuo (rápida)', 'Keikyu Aeroporto', 'Narita Express', 'Keisei Sky Access', 'Shinkansen Tokaido (Nozomi)', 'Osaka Metro Midosuji', 'JR Osaka Loop', 'JR Kyoto/Kobe (rápida especial)', 'Kioto Karasuma', 'Kintetsu Nara (expresso Nara–Namba–Kobe)']);
+let stOn = store.get('stOn') === '1', lnOn = store.get('lnOn') === '1', stLayer, lnLayer, stTier, stOrder, lnPolys = [], railReady = false;
+async function ensureRail() {
+  await loadRouter(); if (!map || railReady) return;
+  lnLayer = L.layerGroup().addTo(map); stLayer = L.layerGroup().addTo(map);
+  // importância: 0 = grandes baldeações (4+ linhas), 1 = 3 linhas ou perto de hotel/lugar do roteiro, 2 = 2 linhas, 3 = as demais
+  const near = new Set(DATA.places.map(p => RT.nearest(p.lat, p.lng, 1)).filter(Boolean).map(n => n.s.id));
+  stTier = RT.ST.map(s => { const n = new Set(RT.linesAt(s.id).map(l => l.name)).size; return n >= 4 ? 0 : (n >= 3 || near.has(s.id)) ? 1 : n >= 2 ? 2 : 3; });
+  stOrder = RT.ST.map(s => s.id).sort((x, y) => stTier[x] - stTier[y]);
+  map.on('moveend', () => { if (route() === 'mapa') paintRail(); });
+  railReady = true;
+}
+function paintRail() {
+  if (!railReady) return;
+  const z = map.getZoom();
+  // linhas: as principais sempre; as demais só com zoom
+  lnLayer.clearLayers(); lnPolys = [];
+  if (lnOn) for (const Ln of RT.LN) {
+    const pts = Ln.seq.map(i => [RT.ST[i].lat, RT.ST[i].lon]); if (pts.length < 2) continue; if (Ln.loop) pts.push(pts[0]);
+    const key = KEY_LINES.has(Ln.name), pl = L.polyline(pts, { color: Ln.color, weight: key ? 3.5 : 2.5, opacity: key || z >= 14 ? (key ? .6 : .45) : 0, interactive: false, lineJoin: 'round' }).addTo(lnLayer);
+    lnPolys.push([pl, key]);
+  }
+  stLayer.clearLayers();
+  if (!stOn) return;
+  const b = map.getBounds().pad(.15), min = [10.5, 13, 14, 15], rad = [8, 7, 6, 5], lab = [11.5, 13.5, 14.5, 15.5];
+  let n = 0;
+  for (const id of stOrder) {
+    const t = stTier[id], s = RT.ST[id]; if (z < min[t] || !b.contains([s.lat, s.lon])) continue;
+    if (++n > 230) break;
+    const col = RT.linesAt(id)[0]?.color || '#26366b';
+    const m = L.circleMarker([s.lat, s.lon], { radius: rad[t], color: col, weight: t === 0 ? 4 : 3, fillColor: '#fff', fillOpacity: 1, bubblingMouseEvents: false }).addTo(stLayer).on('click', () => stationSheet(id));
+    if (z >= lab[t]) m.bindTooltip(esc(stName(s)), { permanent: true, direction: 'right', offset: [rad[t], 0], className: 'stl', opacity: 1 });
+  }
+}
+function syncTools() { $$('#maptools button').forEach(b => { const on = b.dataset.tool === 'st' ? stOn : lnOn; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); }
+async function toggleTool(k) {
+  if (k === 'st') { stOn = !stOn; store.set('stOn', stOn ? '1' : '0'); } else { lnOn = !lnOn; store.set('lnOn', lnOn ? '1' : '0'); }
+  syncTools(); await ensureRail(); paintRail();
+}
+function stationSheet(id) {
+  const s = RT.ST[id], ls = [...new Map(RT.linesAt(id).map(l => [l.name, l])).values()];
+  show('<button class="round close" data-close aria-label="Fechar">' + ic('x') + '</button><div class="body"><p class="mut small"><span aria-hidden="true">🚉</span> Estação</p><h2>' + esc(stName(s)) + '</h2><p class="mut" lang="ja">' + esc(s.ja || '') + '</p>'
+    + '<div class="sec"><h2>Linhas</h2></div>' + ls.map(l => '<div class="st-ln">' + badge(l.id) + '<span>' + esc(l.name) + '</span></div>').join('')
+    + '<div class="row"><button type="button" class="btn main" data-st-from="' + id + '">' + ic('sign-out', 1) + ' Sair daqui</button><button type="button" class="btn" data-st-to="' + id + '">' + ic('flag-checkered', 1) + ' Chegar aqui</button></div>'
+    + '<div class="row">' + ext('https://maps.apple.com/?ll=' + s.lat + ',' + s.lon + '&q=' + encodeURIComponent(stName(s) + ' Station'), ic('map-pin', 1) + ' Apple Maps') + '</div>'
+    + '<p class="note">As posições vêm do OpenStreetMap e as linhas no mapa são esquemáticas, ligando as estações em linha reta. Para achar a saída, sigam as placas amarelas <b>出口</b>.</p></div>');
 }
 
 
@@ -525,6 +575,8 @@ document.addEventListener('click', e => {
   else if (t.id === 'menuBtn') menu();
   else if (t.id === 'locate') map.locate({ setView: true, maxZoom: 16, enableHighAccuracy: true });
   else if ('back' in d) history.length > 1 ? history.back() : location.hash = '#/inicio';
+  else if (d.tool) toggleTool(d.tool);
+  else if (d.stFrom != null || d.stTo != null) { const k = d.stFrom != null ? 'from' : 'to', s = RT.ST[+(d.stFrom ?? d.stTo)]; pickStation(k, { sid: s.id, label: stName(s) }); metroTab = 'rota'; $('#sheet').close(); if (location.hash === '#/metro') render(); else location.hash = '#/metro'; }
   else if (d.id) sheet(d.id);
   else if (d.w) { who = d.w; store.set('who', who); date = null; render(); }
   else if (d.d) { date = d.d; render(true); }
