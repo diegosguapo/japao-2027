@@ -8,7 +8,7 @@ const CATS = {
   all: ['Tudo', 'map-pin', '#c13526', '旅', '📍'], ponto: ['Pontos turísticos', 'bank', '#c13526', '寺', '⛩️'], parque: ['Parques', 'tree', '#2f7d52', '園', '🌳'],
   comida: ['Restaurantes', 'bowl-food', '#c26a12', '食', '🍜'], carne: ['Wagyu / Kobe', 'cow', '#8c2f2a', '肉', '🥩'], doce: ['Moti e matcha', 'coffee', '#5d7f22', '茶', '🍵'],
   brecho: ['Brechós', 'handbag', '#71459c', '古', '👜'], compras: ['Compras', 'shopping-bag', '#1f7391', '買', '🛍️'], sylv: ['Sylvanian Families', 'house-line', '#d6457a', '森', '🐰'],
-  hotel: ['Hotéis', 'bed', '#26366b', '宿', '🏨'], transporte: ['Transporte', 'train', '#4d586e', '駅', '🚆'],
+  hotel: ['Hotéis', 'bed', '#26366b', '宿', '🏨'], aeroporto: ['Aeroportos', 'airplane-tilt', '#0e7490', '空', '✈️'], transporte: ['Transporte', 'train', '#4d586e', '駅', '🚆'],
 };
 
 let DATA, P, KEY, WHO, map, layer, meMarker, metroMap, heroTimer;
@@ -60,7 +60,7 @@ const dt = s => new Date(s + 'T12:00:00');
 const todayJP = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Tokyo' });
 const visibleDays = () => DATA.days.filter(d => who === 'all' || d.who === who || d.who === 't');
 const currentDay = () => { const days = visibleDays(); return days.find(d => d.date >= todayJP()) || days[0]; };
-const dayPhoto = d => d.stops.map(s => P[s[0]]).find(p => p.img && !['hotel', 'transporte'].includes(p.cat))?.img || P[d.city.startsWith('Osaka') ? 'dotonbori' : 'tokyotower']?.img;
+const dayPhoto = d => d.stops.map(s => P[s[0]]).find(p => p.img && !['hotel', 'transporte', 'aeroporto'].includes(p.cat))?.img || P[d.city.startsWith('Osaka') ? 'dotonbori' : 'tokyotower']?.img;
 
 /* ---------- páginas ---------- */
 const PAGES = {
@@ -360,7 +360,7 @@ function renderMap() {
   }
   $('#rail').innerHTML = pts.map((p, i) => card(p, dayOnMap ? `${i + 1} · ${CATS[p.cat][0]}` : `${CATS[p.cat][0]} · ${p.city}`)).join('');
   $('#rail').scrollLeft = 0;
-  const fit = !dayOnMap && cat === 'all' ? pts.filter(p => p.city === 'Tóquio' && p.cat !== 'transporte' && p.id !== 'disneysea') : pts;
+  const fit = !dayOnMap && cat === 'all' ? pts.filter(p => p.city === 'Tóquio' && p.cat !== 'transporte' && p.cat !== 'aeroporto' && p.id !== 'disneysea') : pts;
   if (fit.length) map.fitBounds(fit.map(p => [p.lat, p.lng]), { paddingTopLeft: [40, 90], paddingBottomRight: [40, 200], maxZoom: 16, animate: false });
   syncTools(); if (stOn || lnOn) ensureRail().then(paintRail);
 }
@@ -674,15 +674,15 @@ function render(keepScroll) {
   if (r === 'moeda') { calc(); loadRate(); }
 }
 async function start(data) {
-  // lojas Sylvanian: arquivo público com os dados do site oficial, juntado aos dados da família
-  try {
-    const s = await (await fetch('sylvanian.json', { cache: 'no-cache' })).json(), have = new Set(data.places.map(p => p.id));
+  // arquivos públicos com lugares de fontes oficiais (lojas Sylvanian, aeroportos), juntados aos dados da família
+  for (const f of ['sylvanian.json', 'aeroportos.json']) try {
+    const s = await (await fetch(f, { cache: 'no-cache' })).json(), have = new Set(data.places.map(p => p.id));
     s.places.forEach(p => { if (!have.has(p.id)) data.places.push(p); });
-    const g = (data.shop || []).find(x => x.k === s.group);
+    const g = s.group && (data.shop || []).find(x => x.k === s.group);
     if (g) s.places.forEach(p => { if (!g.ids.includes(p.id)) g.ids.push(p.id); });
     data.places.forEach(p => { if (s.notes?.[p.id] && !p.desc.includes(s.notes[p.id])) p.desc += ' ' + s.notes[p.id]; });
   } catch {}
-  data.places.forEach(p => { if (p.id.startsWith('sylv_')) p.cat = 'sylv'; });
+  data.places.forEach(p => { if (p.id.startsWith('sylv_')) p.cat = 'sylv'; else if (p.id.startsWith('a_')) p.cat = 'aeroporto'; });
   DATA = data; P = Object.fromEntries(data.places.map(p => [p.id, p])); WHO = data.info.who;
   $('#lock').hidden = true; $('#app').hidden = false;
   addEventListener('hashchange', () => { $('#sheet').close(); if (route() !== 'mapa') dayOnMap = null; render(); });
