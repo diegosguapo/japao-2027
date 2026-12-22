@@ -185,7 +185,7 @@ function groupPage(title, sub, groups, extra = '') {
 function listHtml(term) {
   const norm = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase(), t = norm(term);
   const found = DATA.places.filter(p => norm(`${p.name} ${p.desc} ${p.city} ${p.station} ${CATS[p.cat][0]}`).includes(t));
-  return ['Tóquio', 'Hakone', 'Osaka', 'Kyoto', 'Nara', 'Kobe'].map(c => { const l = found.filter(p => p.city === c); return l.length ? `<div class="sec"><h2>${c}</h2></div>${l.map(p => card(p, CATS[p.cat][0])).join('')}` : ''; }).join('') || '<p class="note">Nada encontrado.</p>';
+  return ['Tóquio', 'Saitama', 'Hakone', 'Osaka', 'Kyoto', 'Nara', 'Kobe'].map(c => { const l = found.filter(p => p.city === c); return l.length ? `<div class="sec"><h2>${c}</h2></div>${l.map(p => card(p, CATS[p.cat][0])).join('')}` : ''; }).join('') || '<p class="note">Nada encontrado.</p>';
 }
 
 /* ---------- tempo ---------- */
