@@ -1,0 +1,7 @@
+{"v":1,
+"places":[
+{"id":"bz_beams_japan","cat":"compras","city":"Tóquio","name":"BEAMS JAPAN (lembrancinhas do Japão)","station":"Shinjuku-sanchome / Shinjuku","line":"Marunouchi / Fukutoshin / JR","desc":"Loja da BEAMS só com coisas feitas no Japão: lembrancinhas, artesanato, moda e cultura, do subsolo ao 5º andar. 11h às 20h (confiram no dia). Endereço: 3-32-6 Shinjuku. Levem o passaporte para o tax-free.","lat":35.6915,"lng":139.7041,"approx":true,"exits":[]}
+],
+"groups":{"casa":["bz_beams_japan"]},
+"stops":{"2027-01-18":[["komehyo_s",["bz_beams_japan","Tarde","A pé, poucos minutos, na região de Shinjuku-sanchome.","Lembrancinhas: comecem pelo térreo. Fecha às 20h."]]]}
+}

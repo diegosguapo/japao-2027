@@ -675,7 +675,7 @@ function render(keepScroll) {
 }
 async function start(data) {
   // arquivos públicos com lugares de fontes oficiais (lojas Sylvanian, aeroportos), juntados aos dados da família
-  for (const f of ['sylvanian.json', 'aeroportos.json', 'beleza.json']) try {
+  for (const f of ['sylvanian.json', 'aeroportos.json', 'beleza.json', 'compras.json']) try {
     const s = await (await fetch(f, { cache: 'no-cache' })).json(), have = new Set(data.places.map(p => p.id));
     s.places.forEach(p => { if (!have.has(p.id)) data.places.push(p); });
     const g = s.group && (data.shop || []).find(x => x.k === s.group);
@@ -683,6 +683,7 @@ async function start(data) {
     for (const [k, ids] of Object.entries(s.groups || {})) { const g2 = (data.shop || []).find(x => x.k === k); if (g2) ids.forEach(i => { if (!g2.ids.includes(i)) g2.ids.push(i); }); }
     for (const [k, list] of Object.entries(s.chains || {})) { const g2 = (data.shop || []).find(x => x.k === k); if (g2) list.forEach(c => { if (!g2.chains.some(o => o[0] === c[0])) g2.chains.push(c); }); }
     for (const [k, d] of Object.entries(s.gdesc || {})) { const g2 = (data.shop || []).find(x => x.k === k); if (g2 && !g2.d) g2.d = d; }
+    for (const [day, adds] of Object.entries(s.stops || {})) { const d = data.days.find(x => x.date === day); if (d) adds.forEach(([after, st]) => { if (d.stops.some(x => x[0] === st[0])) return; const i = d.stops.findIndex(x => x[0] === after); d.stops.splice(i < 0 ? d.stops.length : i + 1, 0, st); }); }
     data.places.forEach(p => { if (s.notes?.[p.id] && !p.desc.includes(s.notes[p.id])) p.desc += ' ' + s.notes[p.id]; });
   } catch {}
   data.places.forEach(p => { if (p.id.startsWith('sylv_')) p.cat = 'sylv'; else if (p.id.startsWith('a_')) p.cat = 'aeroporto'; });
