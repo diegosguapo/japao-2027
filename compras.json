@@ -1,7 +1,82 @@
-{"v":1,
-"places":[
-{"id":"bz_beams_japan","cat":"compras","city":"Tóquio","name":"BEAMS JAPAN (lembrancinhas do Japão)","station":"Shinjuku-sanchome / Shinjuku","line":"Marunouchi / Fukutoshin / JR","desc":"Loja da BEAMS só com coisas feitas no Japão: lembrancinhas, artesanato, moda e cultura, do subsolo ao 5º andar. 11h às 20h (confiram no dia). Endereço: 3-32-6 Shinjuku. Levem o passaporte para o tax-free.","lat":35.6915,"lng":139.7041,"approx":true,"exits":[]}
-],
-"groups":{"casa":["bz_beams_japan"]},
-"stops":{"2027-01-18":[["komehyo_s",["bz_beams_japan","Tarde","A pé, poucos minutos, na região de Shinjuku-sanchome.","Lembrancinhas: comecem pelo térreo. Fecha às 20h."]]]}
+{
+ "v": 1,
+ "places": [
+  {
+   "id": "bz_beams_japan",
+   "cat": "compras",
+   "city": "Tóquio",
+   "name": "BEAMS JAPAN (lembrancinhas do Japão)",
+   "station": "Shinjuku-sanchome / Shinjuku",
+   "line": "Marunouchi / Fukutoshin / JR",
+   "desc": "Loja da BEAMS só com coisas feitas no Japão: lembrancinhas, artesanato, moda e cultura, do subsolo ao 5º andar. 11h às 20h (confiram no dia). Endereço: 3-32-6 Shinjuku. Levem o passaporte para o tax-free.",
+   "lat": 35.6915,
+   "lng": 139.7041,
+   "approx": true,
+   "exits": []
+  },
+  {
+   "id": "su_kin_umeda",
+   "cat": "comida",
+   "city": "Osaka",
+   "name": "Sushi Kin Umeda (Whity Umeda)",
+   "station": "Umeda / Higashi-Umeda",
+   "line": "Midosuji / Tanimachi",
+   "desc": "梅田酒場 すし金. Balcão de sushi na galeria subterrânea Whity Umeda, perto do hotel de Osaka. Cerca de 11h às 22h. Sem reserva na maioria dos casos: pode ter fila.",
+   "lat": 34.7028,
+   "lng": 135.5003,
+   "approx": true,
+   "exits": []
+  },
+  {
+   "id": "su_kin_tenma",
+   "cat": "comida",
+   "city": "Osaka",
+   "name": "Sushi Kin Tenma (matriz)",
+   "station": "Tenma / Tenjinbashisuji 6-chome",
+   "line": "JR Osaka Loop / Sakaisuji",
+   "desc": "天満酒場 すし金. Sushi de balcão no clima de izakaya, na região da galeria Tenjinbashisuji. Endereço: 5-7-28 Tenjinbashi. Confiram o horário no dia.",
+   "lat": 34.7066,
+   "lng": 135.5122,
+   "approx": true,
+   "exits": []
+  },
+  {
+   "id": "bz_sasugaya",
+   "cat": "compras",
+   "city": "Tóquio",
+   "name": "SASUGAYA OUTLET (Ameyoko)",
+   "station": "Okachimachi / Ueno",
+   "line": "JR Yamanote",
+   "desc": "Bolsas, relógios e acessórios de marca usados, com preço de outlet. Ameyoko Welcome Mall, térreo (6-4-7 Ueno). Cerca de 11h às 18h. Há uma segunda loja ao lado.",
+   "lat": 35.7078,
+   "lng": 139.7747,
+   "approx": true,
+   "exits": []
+  }
+ ],
+ "groups": {
+  "casa": [
+   "bz_beams_japan"
+  ],
+  "sushi": [
+   "su_kin_umeda",
+   "su_kin_tenma"
+  ],
+  "brecho": [
+   "bz_sasugaya"
+  ]
+ },
+ "stops": {
+  "2027-01-18": [
+   [
+    "komehyo_s",
+    [
+     "bz_beams_japan",
+     "Tarde",
+     "A pé, poucos minutos, na região de Shinjuku-sanchome.",
+     "Lembrancinhas: comecem pelo térreo. Fecha às 20h."
+    ]
+   ]
+  ]
+ }
 }

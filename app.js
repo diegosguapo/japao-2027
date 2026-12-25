@@ -680,7 +680,7 @@ async function start(data) {
     s.places.forEach(p => { if (!have.has(p.id)) data.places.push(p); });
     const g = s.group && (data.shop || []).find(x => x.k === s.group);
     if (g) s.places.forEach(p => { if (!g.ids.includes(p.id)) g.ids.push(p.id); });
-    for (const [k, ids] of Object.entries(s.groups || {})) { const g2 = (data.shop || []).find(x => x.k === k); if (g2) ids.forEach(i => { if (!g2.ids.includes(i)) g2.ids.push(i); }); }
+    for (const [k, ids] of Object.entries(s.groups || {})) { const g2 = [...(data.shop || []), ...(data.food || [])].find(x => x.k === k); if (g2) ids.forEach(i => { if (!g2.ids.includes(i)) g2.ids.push(i); }); }
     for (const [k, list] of Object.entries(s.chains || {})) { const g2 = (data.shop || []).find(x => x.k === k); if (g2) list.forEach(c => { if (!g2.chains.some(o => o[0] === c[0])) g2.chains.push(c); }); }
     for (const [k, d] of Object.entries(s.gdesc || {})) { const g2 = (data.shop || []).find(x => x.k === k); if (g2 && !g2.d) g2.d = d; }
     for (const [day, adds] of Object.entries(s.stops || {})) { const d = data.days.find(x => x.date === day); if (d) adds.forEach(([after, st]) => { if (d.stops.some(x => x[0] === st[0])) return; const i = d.stops.findIndex(x => x[0] === after); d.stops.splice(i < 0 ? d.stops.length : i + 1, 0, st); }); }
