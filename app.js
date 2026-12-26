@@ -79,7 +79,7 @@ const PAGES = {
         <div class="sec"><h2>Moti e matcha</h2><a href="#/restaurantes">Ver tudo</a></div>
         <div class="scroll">${['nakatanido', 'suzukien', 'tsujiri', 'matcha_ginza', 'asakusamochi'].map(i => poster(P[i])).join('')}</div>
         <div class="sec"><h2>Imperdíveis</h2><a href="#/lugares">Todos</a></div>
-        <div class="scroll">${['sensoji', 'shibuyax', 'fushimi', 'dotonbori', 'todaiji', 'skytree', 'teamlab', 'usj'].map(i => poster(P[i])).join('')}</div>
+        <div class="scroll">${['sensoji', 'shibuyax', 'fushimi', 'dotonbori', 'todaiji', 'skytree', 'teamlab', 'disneysea'].map(i => poster(P[i])).join('')}</div>
       </div>`;
   },
 
@@ -685,6 +685,24 @@ function swapDisney(data) {
   if (data.info?.todo) data.info.todo = data.info.todo.map(t => t.replace('DisneySea (19/01)', 'DisneySea (18/01)'));
 }
 
+// pedido da família (27/12): dia 19 é do Monte Fuji (Hakone) e a Universal saiu do roteiro
+function fujiSemUniversal(data) {
+  const d19 = data.days.find(d => d.date === '2027-01-19'), d22 = data.days.find(d => d.date === '2027-01-22');
+  if (d19?.title === 'Ikebukuro em família' && d19.alt?.stops) {
+    const ikebukuro = d19.stops, beams = data.places.some(p => p.id === 'bz_beams_japan');
+    d19.stops = [...d19.alt.stops, ...(beams ? [['bz_beams_japan', 'Noite', 'Na volta, em Shinjuku. Fecha às 20h: só se chegarem a tempo.']] : [])];
+    d19.alt = { title: 'Plano B (céu fechado): Ikebukuro em família', stops: ikebukuro };
+    d19.title = 'Monte Fuji: Hakone';
+    d19.note = 'Olhem o índice em Menu → Tempo → Fuji na véspera. Se o céu estiver fechado, façam Ikebukuro (plano B) e tentem Hakone no dia 20.';
+  }
+  if (d22?.title.startsWith('Universal')) {
+    d22.title = 'Osaka: dia livre';
+    d22.note = 'Sem compromisso marcado: a Universal saiu do roteiro.';
+    d22.stops = d22.stops.filter(s => s[0] !== 'usj').map(s => s[0] === 'matsusaka' ? [s[0], s[1], 'Midosuji de Umeda até Namba. Só se sobrar energia.'] : s);
+  }
+  if (data.info?.todo) data.info.todo = data.info.todo.filter(t => !t.startsWith('Universal (')).map(t => t.replace(/^Hakone: /, 'Hakone (19/01): '));
+}
+
 async function start(data) {
   // arquivos públicos com lugares de fontes oficiais (lojas Sylvanian, aeroportos), juntados aos dados da família
   for (const f of ['sylvanian.json', 'aeroportos.json', 'beleza.json', 'compras.json']) try {
@@ -699,6 +717,7 @@ async function start(data) {
     data.places.forEach(p => { if (s.notes?.[p.id] && !p.desc.includes(s.notes[p.id])) p.desc += ' ' + s.notes[p.id]; });
   } catch {}
   swapDisney(data);
+  fujiSemUniversal(data);
   data.places.forEach(p => { if (p.id.startsWith('sylv_')) p.cat = 'sylv'; else if (p.id.startsWith('a_')) p.cat = 'aeroporto'; });
   DATA = data; P = Object.fromEntries(data.places.map(p => [p.id, p])); WHO = data.info.who;
   $('#lock').hidden = true; $('#app').hidden = false;
