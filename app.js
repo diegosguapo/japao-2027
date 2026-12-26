@@ -703,6 +703,17 @@ function fujiSemUniversal(data) {
   if (data.info?.todo) data.info.todo = data.info.todo.filter(t => !t.startsWith('Universal (')).map(t => t.replace(/^Hakone: /, 'Hakone (19/01): '));
 }
 
+// pedido da família (27/12): o Castelo de Osaka saiu do dia 24, que estava cheio, e foi para o 22
+function casteloNoDia22(data) {
+  const d22 = data.days.find(d => d.date === '2027-01-22'), d24 = data.days.find(d => d.date === '2027-01-24');
+  if (d22?.title !== 'Osaka: dia livre' || !d24?.stops.some(s => s[0] === 'castle')) return;
+  d22.title = 'Osaka: Castelo e tarde livre';
+  d22.stops = [['castle', 'Manhã', 'JR Loop de Osaka até Osakajokoen ou Morinomiya (cerca de 10 min).', 'Sem pressa: subam na torre e passeiem pelo parque.'],
+    ...d22.stops.map(s => s[0] === 'matsusaka' ? [s[0], s[1], 'Metrô até Namba. Só se sobrar energia.'] : s)];
+  d24.title = d24.title.replace(', Castelo', '');
+  d24.stops = d24.stops.filter(s => s[0] !== 'castle').map(s => s[0] === 'shinsekai' ? [s[0], s[1], 'De Nara, Kintetsu até Tsuruhashi e JR Loop até Shin-Imamiya (cerca de 50 min).', s[3]] : s);
+}
+
 async function start(data) {
   // arquivos públicos com lugares de fontes oficiais (lojas Sylvanian, aeroportos), juntados aos dados da família
   for (const f of ['sylvanian.json', 'aeroportos.json', 'beleza.json', 'compras.json']) try {
@@ -718,6 +729,7 @@ async function start(data) {
   } catch {}
   swapDisney(data);
   fujiSemUniversal(data);
+  casteloNoDia22(data);
   data.places.forEach(p => { if (p.id.startsWith('sylv_')) p.cat = 'sylv'; else if (p.id.startsWith('a_')) p.cat = 'aeroporto'; });
   DATA = data; P = Object.fromEntries(data.places.map(p => [p.id, p])); WHO = data.info.who;
   $('#lock').hidden = true; $('#app').hidden = false;
