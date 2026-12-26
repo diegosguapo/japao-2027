@@ -52,6 +52,45 @@
    "lng": 139.7747,
    "approx": true,
    "exits": []
+  },
+  {
+   "id": "bz_uobei_shibuya",
+   "cat": "comida",
+   "city": "Tóquio",
+   "name": "Uobei Sushi Shibuya Dogenzaka",
+   "station": "Shibuya",
+   "line": "JR / Ginza",
+   "desc": "Sushi barato pedido no tablet, entregue por uma esteira expressa. Em Dogenzaka (2-29-11). Confiram endereço e horário no mapa.",
+   "lat": 35.6596,
+   "lng": 139.6973,
+   "approx": true,
+   "exits": []
+  },
+  {
+   "id": "bz_sushiro_shibuya",
+   "cat": "comida",
+   "city": "Tóquio",
+   "name": "Sushiro Shibuya Ekimae",
+   "station": "Shibuya",
+   "line": "JR / Ginza",
+   "desc": "Rede de sushi de esteira, barata e com muita variedade. Udagawa-cho 23-5, 6º andar. Peguem senha cedo: costuma ter fila.",
+   "lat": 35.6605,
+   "lng": 139.6999,
+   "approx": true,
+   "exits": []
+  },
+  {
+   "id": "bz_torikizoku_shibuya",
+   "cat": "comida",
+   "city": "Tóquio",
+   "name": "Torikizoku Shibuya Mark City-mae",
+   "station": "Shibuya",
+   "line": "JR / Ginza",
+   "desc": "Yakitori com preço único e barato. Dogenzaka 1-5-9, 6º andar. Abre no fim da tarde (fim de semana a partir das 14h; confiram).",
+   "lat": 35.6578,
+   "lng": 139.6992,
+   "approx": true,
+   "exits": []
   }
  ],
  "groups": {
@@ -60,10 +99,15 @@
   ],
   "sushi": [
    "su_kin_umeda",
-   "su_kin_tenma"
+   "su_kin_tenma",
+   "bz_uobei_shibuya",
+   "bz_sushiro_shibuya"
   ],
   "brecho": [
    "bz_sasugaya"
+  ],
+  "trad": [
+   "bz_torikizoku_shibuya"
   ]
  },
  "stops": {
@@ -76,6 +120,15 @@
      "A pé, poucos minutos, na região de Shinjuku-sanchome.",
      "Lembrancinhas: comecem pelo térreo. Fecha às 20h."
     ]
+   ]
+  ]
+ },
+ "chains": {
+  "trad": [
+   [
+    "Torikizoku",
+    "鳥貴族",
+    "Yakitori barato, preço único por prato."
    ]
   ]
  }
