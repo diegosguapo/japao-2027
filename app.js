@@ -270,8 +270,8 @@ function fujiHtml() {
   if (!fuji.days) return '<p class="note">Sem conexão. Tentem de novo com internet.</p>';
   const grade = v => v >= 70 ? ['good', 'Boa chance'] : v >= 40 ? ['mid', 'Talvez'] : ['bad', 'Difícil'];
   return `<p class="note">${ic('mountains', 1)} Chance de ver o Fuji de manhã, de Hakone. É uma estimativa pelas nuvens previstas, não uma garantia. Quanto mais longe a data, menos confiável: decidam na véspera.</p>
-    <div class="card">${fuji.days.map(([d, v]) => `<div class="fuji ${grade(v)[0]}"><span><b>${dt(d).toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '')} ${d.slice(8)}/${d.slice(5, 7)}</b>${['2027-01-18', '2027-01-20'].includes(d) ? '<small>opção do roteiro</small>' : ''}</span><i class="bar"><i style="width:${v}%"></i></i><em>${grade(v)[1]} · ${v}%</em></div>`).join('')}</div>
-    <div class="row">${ext('https://isfujivisible.com/', 'O Fuji está visível agora?')}<button class="btn" data-goday="2027-01-18">Ver plano Hakone</button></div>`;
+    <div class="card">${fuji.days.map(([d, v]) => `<div class="fuji ${grade(v)[0]}"><span><b>${dt(d).toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '')} ${d.slice(8)}/${d.slice(5, 7)}</b>${['2027-01-19', '2027-01-20'].includes(d) ? '<small>opção do roteiro</small>' : ''}</span><i class="bar"><i style="width:${v}%"></i></i><em>${grade(v)[1]} · ${v}%</em></div>`).join('')}</div>
+    <div class="row">${ext('https://isfujivisible.com/', 'O Fuji está visível agora?')}<button class="btn" data-goday="2027-01-19">Ver plano Hakone</button></div>`;
 }
 
 /* ---------- moeda ---------- */
@@ -673,6 +673,18 @@ function render(keepScroll) {
   if (r === 'clima') wxCity === 'fuji' ? loadFuji() : loadForecast();
   if (r === 'moeda') { calc(); loadRate(); }
 }
+// pedido da família (27/12): a DisneySea passou para o dia 18 e o dia de Ikebukuro para o 19
+function swapDisney(data) {
+  const i = data.days.findIndex(d => d.date === '2027-01-18'), j = data.days.findIndex(d => d.date === '2027-01-19');
+  if (i < 0 || j < 0 || data.days[j].title !== 'Tokyo DisneySea') return;
+  const [passeio, fuji] = (data.days[i].note || '').split('🏨'), disney = data.days[j];
+  const ikebukuro = { ...data.days[i], date: disney.date, note: passeio.trim().replace('use no dia 18', 'use no dia 19') };
+  if (ikebukuro.alt) ikebukuro.alt = { ...ikebukuro.alt, title: ikebukuro.alt.title.replace('18 ou 20', '19 ou 20') };
+  data.days[i] = { ...disney, date: data.days[i].date, note: [fuji ? '🏨' + fuji : '', disney.note || ''].join(' ').trim() };
+  data.days[j] = ikebukuro;
+  if (data.info?.todo) data.info.todo = data.info.todo.map(t => t.replace('DisneySea (19/01)', 'DisneySea (18/01)'));
+}
+
 async function start(data) {
   // arquivos públicos com lugares de fontes oficiais (lojas Sylvanian, aeroportos), juntados aos dados da família
   for (const f of ['sylvanian.json', 'aeroportos.json', 'beleza.json', 'compras.json']) try {
@@ -686,6 +698,7 @@ async function start(data) {
     for (const [day, adds] of Object.entries(s.stops || {})) { const d = data.days.find(x => x.date === day); if (d) adds.forEach(([after, st]) => { if (d.stops.some(x => x[0] === st[0])) return; const i = d.stops.findIndex(x => x[0] === after); d.stops.splice(i < 0 ? d.stops.length : i + 1, 0, st); }); }
     data.places.forEach(p => { if (s.notes?.[p.id] && !p.desc.includes(s.notes[p.id])) p.desc += ' ' + s.notes[p.id]; });
   } catch {}
+  swapDisney(data);
   data.places.forEach(p => { if (p.id.startsWith('sylv_')) p.cat = 'sylv'; else if (p.id.startsWith('a_')) p.cat = 'aeroporto'; });
   DATA = data; P = Object.fromEntries(data.places.map(p => [p.id, p])); WHO = data.info.who;
   $('#lock').hidden = true; $('#app').hidden = false;
