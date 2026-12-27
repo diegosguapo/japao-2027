@@ -116,7 +116,7 @@ const PAGES = {
   },
 
   viagem() {
-    const tabs = [['voos', 'Voos'], ['trens', 'Shinkansen'], ['hoteis', 'Hotéis'], ['transfers', 'Transfers'], ['docs', 'Meus dados']];
+    const tabs = [['voos', 'Voos'], ['trens', 'Shinkansen'], ['hoteis', 'Hotéis'], ['transfers', 'Transfers'], ['arq', 'Documentos'], ['docs', 'Meus dados']];
     // nos dados: from/to = código, fc/tc = cidade
     const pass = (s, label, train) => `<article class="pass ${train ? 'train' : ''}"><div class="top"><b>${esc(s.no)}</b><span>${esc(label)}</span></div>
       <div class="route"><div><strong>${s.from}</strong><b>${s.dep}</b><small>${s.dd} · ${esc(s.fc)}</small></div>
@@ -132,6 +132,7 @@ const PAGES = {
       <div class="jpcard" lang="ja">このホテルまでお願いします<br>${esc(h.jp)}</div><p class="mut small">Mostrem ao taxista: “Para este hotel, por favor”.</p>
       <div class="row">${ext(appleRoute(p), ic('navigation-arrow', 1) + ' Como chegar', 'main')}${h.tel ? `<a class="btn" href="tel:${h.tel}">${ic('phone', 1)} Ligar</a>` : ''}<button class="btn" data-id="${h.id}">Detalhes</button></div></article>`; }).join('');
     if (tripTab === 'transfers') body = DATA.transfers.map(t => `<article class="card" style="margin-top:14px"><p class="mut small">${t.d} · ${esc(t.who)} · ${t.time}</p><h3>${esc(t.t)}</h3><ul class="steps">${t.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ul><div class="row">${ext(appleRoute(P[t.to]), ic('navigation-arrow', 1) + ' Rota ao vivo', 'main')}</div></article>`).join('');
+    if (tripTab === 'arq') { body = `<div id="docList"><p class="note">Abrindo os documentos…</p></div>${seguroCard()}`; setTimeout(listDocs); }
     if (tripTab === 'docs') {
       const done = JSON.parse(store.get('todo') || '[]');
       body = `<div class="card" style="margin-top:14px"><h3>Códigos e anotações</h3><p class="mut small">Localizador, número de reserva, seguro. Fica salvo só neste iPhone, sem ir para a internet.</p><textarea id="notes" aria-label="Meus códigos">${esc(store.get('notes') || '')}</textarea></div>
@@ -636,6 +637,44 @@ async function renderMetro() {
   metroMap.setView([h / 2, w / 2], metroMap.getZoom() + .9, { animate: false });
 }
 
+/* ---------- documentos (arquivos criptografados com a mesma senha) ---------- */
+let openPdf = null;
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function openEnc(id) {
+  const r = await fetch(`docs/${id}.enc`, { cache: 'no-cache' }); if (!r.ok) throw new Error(r.status);
+  const buf = await r.arrayBuffer();
+  return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(0, 12) }, KEY, buf.slice(12))));
+}
+// baixa tudo ao abrir o app, para os documentos funcionarem sem internet
+async function saveDocsOffline() {
+  try { for (const d of await openEnc('index')) if (!await caches.match(`docs/${d.id}.enc`)) await fetch(`docs/${d.id}.enc`); } catch {}
+}
+async function listDocs() {
+  let list;
+  try { list = await openEnc('index'); } catch { const el = $('#docList'); if (el) el.innerHTML = '<p class="note">Os documentos ainda não foram adicionados, ou falta internet na primeira vez.</p>'; return; }
+  const el = $('#docList'); if (!el) return;
+  el.innerHTML = [...new Set(list.map(d => d.group))].map(g => `<div class="sec"><h2>${esc(g)}</h2></div>${list.filter(d => d.group === g).map(d =>
+    `<article class="card" style="margin-top:10px"><h3>${esc(d.title)}</h3><p class="mut small">${esc(d.sub)}</p><div class="row"><button class="btn main full" data-doc="${d.id}" data-name="${esc(g + ' ' + d.title)}">${ic('file-text', 1)} Abrir</button></div></article>`).join('')}`).join('');
+}
+async function showDoc(id, name) {
+  const close = `<button class="round close" data-close aria-label="Fechar">${ic('x')}</button>`;
+  show(`${close}<div class="body"><h2>${esc(name)}</h2><p class="note">Abrindo…</p></div>`);
+  try {
+    const d = await openEnc(id); openPdf = { bytes: unb64(d.pdf), name: id + '.pdf' };
+    show(`${close}<div class="body"><h2>${esc(name)}</h2><div class="row"><button class="btn main full" data-share>${ic('share-network', 1)} Enviar ou salvar o PDF</button></div>
+      ${d.pages.map((p, i) => `<img src="data:image/jpeg;base64,${p}" alt="${esc(name)}, página ${i + 1}" style="width:100%;margin-top:12px;border-radius:8px;background:#fff">`).join('')}</div>`);
+  } catch { show(`${close}<div class="body"><p class="note">Não foi possível abrir. Conectem à internet e tentem de novo.</p></div>`); }
+}
+async function shareDoc() {
+  if (!openPdf) return;
+  const file = new File([openPdf.bytes], openPdf.name, { type: 'application/pdf' });
+  if (navigator.canShare?.({ files: [file] })) return navigator.share({ files: [file] }).catch(() => {});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = openPdf.name; a.click();
+}
+const seguroCard = () => `<div class="sec"><h2>Precisou do seguro?</h2></div><article class="card"><h3>Central Amex, 24 horas</h3>
+  <p class="small">Do Japão, liguem para +1 312 356 5951 (também aceita chamada a cobrar). Informem nome completo, número do bilhete, onde estão, um telefone e o que aconteceu. Guardem notas e recibos.</p>
+  <div class="row"><a class="btn main" href="tel:+13123565951">${ic('phone', 1)} Ligar</a><a class="btn" href="mailto:aexp.gns.claims@axa-assistance.us">${ic('envelope', 1)} E-mail</a></div></article>`;
+
 /* ---------- ficha e menu ---------- */
 function show(html) { const s = $('#sheet'); s.innerHTML = html; if (!s.open) s.showModal(); s.scrollTop = 0; }
 function sheet(id) {
@@ -733,6 +772,7 @@ async function start(data) {
   data.places.forEach(p => { if (p.id.startsWith('sylv_')) p.cat = 'sylv'; else if (p.id.startsWith('a_')) p.cat = 'aeroporto'; });
   DATA = data; P = Object.fromEntries(data.places.map(p => [p.id, p])); WHO = data.info.who;
   $('#lock').hidden = true; $('#app').hidden = false;
+  saveDocsOffline();
   addEventListener('hashchange', () => { $('#sheet').close(); if (route() !== 'mapa') dayOnMap = null; render(); });
   render(); loadWeather(); loadRate();
 }
@@ -747,6 +787,8 @@ document.addEventListener('click', e => {
   else if ('back' in d) history.length > 1 ? history.back() : location.hash = '#/inicio';
   else if (d.tool) toggleTool(d.tool);
   else if (d.stFrom != null || d.stTo != null) { const k = d.stFrom != null ? 'from' : 'to', s = RT.ST[+(d.stFrom ?? d.stTo)]; pickStation(k, { sid: s.id, label: stName(s) }); metroTab = 'rota'; $('#sheet').close(); if (location.hash === '#/metro') render(); else location.hash = '#/metro'; }
+  else if (d.doc) showDoc(d.doc, d.name);
+  else if ('share' in d) shareDoc();
   else if (d.id) sheet(d.id);
   else if (d.w) { who = d.w; store.set('who', who); date = null; render(); }
   else if (d.d) { date = d.d; render(true); }
