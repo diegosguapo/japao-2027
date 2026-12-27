@@ -91,6 +91,45 @@
    "lng": 139.6992,
    "approx": true,
    "exits": []
+  },
+  {
+   "id": "bz_machioka_shinjuku",
+   "cat": "comida",
+   "city": "Tóquio",
+   "name": "Okashi no Machioka Shinjuku Nishiguchi",
+   "station": "Shinjuku",
+   "line": "JR / Marunouchi",
+   "desc": "おかしのまちおか. Loja de doces e salgadinhos japoneses baratos, boa para lembrancinhas. Saída oeste: 1-12-1 Nishi-Shinjuku. Cerca de 10h às 21h.",
+   "lat": 35.692,
+   "lng": 139.6992,
+   "approx": true,
+   "exits": []
+  },
+  {
+   "id": "bz_machioka_ueno",
+   "cat": "comida",
+   "city": "Tóquio",
+   "name": "Okashi no Machioka Parco-ya Ueno",
+   "station": "Ueno-hirokoji / Okachimachi",
+   "line": "Ginza / JR Yamanote",
+   "desc": "おかしのまちおか. Loja de doces e salgadinhos japoneses baratos, boa para lembrancinhas. Subsolo (B1) do Parco-ya, 3-24-6 Ueno. Cerca de 10h às 20h.",
+   "lat": 35.7078,
+   "lng": 139.7733,
+   "approx": true,
+   "exits": []
+  },
+  {
+   "id": "bz_machioka_abeno",
+   "cat": "comida",
+   "city": "Osaka",
+   "name": "Okashi no Machioka Abeno Q's Mall",
+   "station": "Tennoji / Abeno",
+   "line": "Midosuji / JR",
+   "desc": "おかしのまちおか. Loja de doces e salgadinhos japoneses baratos, boa para lembrancinhas. Subsolo (B1) do shopping Q's Mall, 1-6-1 Abenosuji. Cerca de 10h às 21h.",
+   "lat": 34.6456,
+   "lng": 135.5123,
+   "approx": true,
+   "exits": []
   }
  ],
  "groups": {
@@ -108,6 +147,11 @@
   ],
   "trad": [
    "bz_torikizoku_shibuya"
+  ],
+  "moti": [
+   "bz_machioka_shinjuku",
+   "bz_machioka_ueno",
+   "bz_machioka_abeno"
   ]
  },
  "stops": {
@@ -129,6 +173,13 @@
     "Torikizoku",
     "鳥貴族",
     "Yakitori barato, preço único por prato."
+   ]
+  ],
+  "moti": [
+   [
+    "Okashi no Machioka",
+    "おかしのまちおか",
+    "Doces e salgadinhos baratos, para lembrancinhas."
    ]
   ]
  }
