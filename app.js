@@ -122,9 +122,23 @@ const PAGES = {
       <div class="route"><div><strong>${s.from}</strong><b>${s.dep}</b><small>${s.dd} · ${esc(s.fc)}</small></div>
       <div class="mid">${ic(train ? 'train' : 'airplane-in-flight', 1)}${s.dur || ''}</div>
       <div><strong>${s.to}</strong><b>${s.arr}</b><small>${s.ad} · ${esc(s.tc)}</small></div></div>
-      <div class="stub"><span>Operadora<b>${esc(s.op)}</b></span>${s.seat ? `<span>Assento<b>${esc(s.seat)}</b></span>` : ''}${s.plane ? `<span>Aeronave<b>${esc(s.plane)}</b></span>` : ''}</div></article>`;
+      <div class="stub"><span>Operadora<b>${esc(s.op)}</b></span>${s.seat ? `<span>${s.seatLabel || 'Assento'}<b>${esc(s.seat)}</b></span>` : ''}${s.plane ? `<span>Aeronave<b>${esc(s.plane)}</b></span>` : ''}</div></article>`;
     let body = '';
-    if (tripTab === 'voos') body = DATA.flights.map(f => `<div class="sec"><h2>${f.title} · ${esc(f.who)}</h2></div>${f.segs.map(s => pass(s, 'Econômica')).join('')}`).join('') + `<p class="note">Bagagem conforme o bilhete: 1 peça por passageiro (confirmem o da família). Confiram terminais e portões no app da American no dia.</p>`;
+    if (tripTab === 'voos') {
+      // um passageiro por vez; assentos vêm na ordem dos nomes do grupo
+      const me = store.get('pax') || (who === 'f' ? 'Julia' : 'Diego');
+      body = `<div class="seg" style="margin-top:14px">${['Diego', 'Julia', 'Luiza'].map(n => `<button data-pax="${n}" class="${n === me ? 'on' : ''}">${n}</button>`).join('')}</div>`
+        + DATA.flights.filter(f => f.who.includes(me)).map(f => `<div class="sec"><h2>${f.title} · ${me}</h2></div>${f.segs.map(s => {
+          let seat = s.seat, shared = false;
+          const list = (seat || '').split(/ · | e /);
+          if (list.length > 1) {
+            const comDiego = f.who.includes('Diego'), meninas = list.slice(comDiego ? 1 : 0);
+            if (me === 'Diego') seat = list[0]; else { seat = meninas.join(' · '); shared = meninas.length > 1; }
+          }
+          return pass({ ...s, seat, seatLabel: shared ? 'Assentos Julia e Luiza' : '' }, 'Econômica');
+        }).join('')}`).join('')
+        + `<p class="note">Bagagem conforme o bilhete: 1 peça por passageiro. Confiram terminais e portões no app da American no dia.</p>`;
+    }
     if (tripTab === 'trens') body = `<div class="sec"><h2>Trens com lugar marcado</h2></div>` + DATA.trains.map(s => pass(s, s.tag || 'Família', true)).join('') + `<p class="note"><b>Aoniyoshi:</b> todos os lugares são reservados. A venda abre em 24/12 às 10h30 do Japão (23/12 às 22h30 de Brasília). Cerca de ¥1.410 por adulto. ${ext('https://www.kintetsu.co.jp/foreign/english/aoniyoshi/', 'Reservar no site da Kintetsu')}</p><p class="note">Malas com a soma das três medidas acima de 160 cm precisam de reserva no Tokaido Shinkansen. Ou despachem por takkyubin.</p>`;
     if (tripTab === 'hoteis') body = DATA.hotels.map(h => { const p = P[h.id]; return `<div class="sec"><h2>${esc(h.city)}</h2></div><article class="card"><h3>${esc(p.name)}</h3><p class="mut small">${esc(h.addr)}</p>
       <div class="stub" style="margin:12px -16px 0;padding:14px 16px 6px"><span>Check-in<b>${h.in}</b></span><span>Check-out<b>${h.out}</b></span><span>Noites<b>${h.nights}</b></span></div>
@@ -790,6 +804,7 @@ document.addEventListener('click', e => {
   else if (d.doc) showDoc(d.doc, d.name);
   else if ('share' in d) shareDoc();
   else if (d.id) sheet(d.id);
+  else if (d.pax) { store.set('pax', d.pax); render(true); }
   else if (d.w) { who = d.w; store.set('who', who); date = null; render(); }
   else if (d.d) { date = d.d; render(true); }
   else if (d.goday) { date = d.goday; location.hash = '#/roteiro'; }
