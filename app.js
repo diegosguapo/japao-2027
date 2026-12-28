@@ -122,7 +122,7 @@ const PAGES = {
       <div class="route"><div><strong>${s.from}</strong><b>${s.dep}</b><small>${s.dd} · ${esc(s.fc)}</small></div>
       <div class="mid">${ic(train ? 'train' : 'airplane-in-flight', 1)}${s.dur || ''}</div>
       <div><strong>${s.to}</strong><b>${s.arr}</b><small>${s.ad} · ${esc(s.tc)}</small></div></div>
-      <div class="stub"><span>Operadora<b>${esc(s.op)}</b></span>${s.seat ? `<span>${s.seatLabel || 'Assento'}<b>${esc(s.seat)}</b></span>` : ''}${s.plane ? `<span>Aeronave<b>${esc(s.plane)}</b></span>` : ''}</div></article>`;
+      <div class="stub"><span>Operadora<b>${esc(s.op)}</b></span>${s.seat ? `<span>${s.seatLabel || 'Assento'}<b>${esc(s.seat)}</b></span>` : ''}${s.plane ? `<span>Aeronave<b>${esc(s.plane)}</b></span>` : ''}</div>${train ? '' : `<div class="row" style="margin:0;padding:0 16px 14px">${ext('https://www.flightradar24.com/data/flights/' + (s.no === 'AA 8481' ? 'jl11' : s.no.replace(/\s/g, '').toLowerCase()), ic('airplane-in-flight', 1) + ' Ao vivo no Flightradar24')}</div>`}</article>`;
     let body = '';
     if (tripTab === 'voos') {
       // um passageiro por vez; assentos vêm na ordem dos nomes do grupo
