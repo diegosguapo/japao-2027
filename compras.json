@@ -130,6 +130,19 @@
    "lng": 135.5123,
    "approx": true,
    "exits": []
+  },
+  {
+   "id": "bz_shimura_ameyoko",
+   "cat": "comida",
+   "city": "Tóquio",
+   "name": "Shimura Shoten (Ameyoko)",
+   "station": "Ueno / Okachimachi",
+   "line": "JR Yamanote / Ginza",
+   "desc": "志村商店. Loja de chocolates e doces na feira Ameyoko, famosa pelo sacolão de 1.000 ienes montado na hora, no grito. 6-11-3 Ueno: cerca de 4 min da saída Shinobazu da JR Ueno, à esquerda, uns 50 m depois da placa Ameya Yokocho. Levem dinheiro; o horário varia, melhor ir de dia.",
+   "lat": 35.7101,
+   "lng": 139.7746,
+   "approx": true,
+   "exits": []
   }
  ],
  "groups": {
@@ -151,7 +164,8 @@
   "moti": [
    "bz_machioka_shinjuku",
    "bz_machioka_ueno",
-   "bz_machioka_abeno"
+   "bz_machioka_abeno",
+   "bz_shimura_ameyoko"
   ]
  },
  "stops": {
@@ -180,6 +194,11 @@
     "Okashi no Machioka",
     "おかしのまちおか",
     "Doces e salgadinhos baratos, para lembrancinhas."
+   ],
+   [
+    "Shimura Shoten",
+    "志村商店",
+    "Sacolão de chocolates na Ameyoko, em Ueno."
    ]
   ]
  }
